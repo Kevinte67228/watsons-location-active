@@ -246,10 +246,19 @@
   #tblNew0809Buyer thead tr.col-row th.nb-c1 { z-index: 5 !important; }
   #tblNew0809Buyer thead tr.col-row th:nth-child(3),
   #tblNew0809Buyer thead tr.col-row th:nth-child(6),
+  #tblNew0809Buyer thead tr.col-row th:nth-child(10),
   #tblNew0809Buyer tbody td:nth-child(3),
   #tblNew0809Buyer tbody td:nth-child(6),
+  #tblNew0809Buyer tbody td:nth-child(10),
   #tblNew0809Buyer tfoot td:nth-child(3),
-  #tblNew0809Buyer tfoot td:nth-child(6) { border-right: 2px solid var(--sec-border) !important; }
+  #tblNew0809Buyer tfoot td:nth-child(6),
+  #tblNew0809Buyer tfoot td:nth-child(10) { border-right: 2px solid var(--sec-border) !important; }
+  .tag-purple { background: rgba(124, 58, 237, 0.14); color: #7c3aed; }
+  html.dark .tag-purple { background: rgba(167, 139, 250, 0.2); color: #c4b5fd; }
+  .tag-cyan { background: rgba(8, 145, 178, 0.14); color: #0891b2; }
+  html.dark .tag-cyan { background: rgba(34, 211, 238, 0.18); color: #67e8f9; }
+  .tag-danger { background: rgba(220, 38, 38, 0.12); color: #dc2626; }
+  html.dark .tag-danger { background: rgba(248, 113, 113, 0.18); color: #fca5a5; }
   #tblNew0809Buyer tfoot tr.total-row td {
     background: var(--surface-2); font-weight: 700; border-top: 2px solid var(--sec-border);
     border-bottom: none; position: sticky; bottom: 0; z-index: 3;
@@ -269,10 +278,12 @@
   #tblNew0809Detail thead tr.col-row th:nth-child(7),
   #tblNew0809Detail thead tr.col-row th:nth-child(11),
   #tblNew0809Detail thead tr.col-row th:nth-child(15),
+  #tblNew0809Detail thead tr.col-row th:nth-child(21),
   #tblNew0809Detail tbody td:nth-child(4),
   #tblNew0809Detail tbody td:nth-child(7),
   #tblNew0809Detail tbody td:nth-child(11),
-  #tblNew0809Detail tbody td:nth-child(15) { border-right: 2px solid var(--sec-border) !important; }
+  #tblNew0809Detail tbody td:nth-child(15),
+  #tblNew0809Detail tbody td:nth-child(21) { border-right: 2px solid var(--sec-border) !important; }
   .tag {
     display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
   }
@@ -731,6 +742,10 @@
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <div id="new0809BuyerBanner" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
+          <select class="select" id="fTierBasis" style="padding:4px 8px; font-size:12px;" title="選擇與 % of Sales by Winsight Tiers 比對的 0809 百分比口徑">
+            <option value="sales">比對基準：0809 佔 Sales % (同分母標準)</option>
+            <option value="purchase">比對基準：0809 佔 Purchase % (直比)</option>
+          </select>
           <button class="btn" style="padding:4px 10px; font-size:12px;" onclick="exportNew0809BuyerCSV()">⬇ 匯出 Buyer 彙總 CSV</button>
         </div>
       </div>
@@ -741,6 +756,7 @@
               <th colspan="3" class="grp-basic nb-g1">Buyer 彙總</th>
               <th colspan="3" class="grp-billing">採購與原費用基準</th>
               <th colspan="4" class="grp-tta">2027 新增 0809 與淨增額 (即時試算)</th>
+              <th colspan="6" class="grp-tier">Winsight Tiers 達標分布 (% of Sales)</th>
             </tr>
             <tr class="col-row">
               <th data-sort="buyer" class="nb-c1">Buyer</th>
@@ -753,6 +769,12 @@
               <th data-sort="projTtaRev" class="right" data-tip="2027 Projection 四項合計預估年收入">2027 Proj. 總收入</th>
               <th data-sort="adjDelta" class="right" data-tip="2027 Proj. 總收入 − Current TTA 收入">淨增加收入</th>
               <th data-sort="new0809Pct" class="right" data-tip="2027 新增 0809 預估收入 ÷ Purchase">0809 佔 NIV %</th>
+              <th data-sort="qualifiedCount" class="right" data-tip="達到 Basic Min 以上之筆數">達標筆數</th>
+              <th data-sort="tBasicMin" class="right">Basic Min</th>
+              <th data-sort="tBasicRec" class="right">Basic Rec</th>
+              <th data-sort="tCharterMin" class="right">Charter Min</th>
+              <th data-sort="tCharterRec" class="right">Charter Rec</th>
+              <th data-sort="tUnqualified" class="right">未達標</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -768,7 +790,17 @@
           <h3 class="card-title">2027 新增 0809 廠商明細表</h3>
           <div class="card-sub">顯示所有「Current 0809 = -」且「2027 Projection 0809 ≠ -」之廠編明細；可直接修改 2027 TTA 欄位即時試算，點擊列可開啟廠商詳情面板</div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <select class="select" id="fNew0809Tier" style="padding:4px 8px; font-size:12px;">
+            <option value="ALL">等級篩選：全部</option>
+            <option value="QUALIFIED">已達標 (≥ Basic Min)</option>
+            <option value="Charter Rec">Charter Rec</option>
+            <option value="Charter Min">Charter Min</option>
+            <option value="Basic Rec">Basic Rec</option>
+            <option value="Basic Min">Basic Min</option>
+            <option value="未達標">未達標</option>
+            <option value="無標準">無標準</option>
+          </select>
           <span class="card-sub">每頁</span>
           <select class="select" id="pageSizeNew0809" style="padding:4px 8px; font-size:12px;">
             <option value="25">25 筆</option>
@@ -785,6 +817,7 @@
               <th colspan="3" class="grp-basic">狀態 &amp; NIV</th>
               <th colspan="4" class="grp-basic">Current TTA</th>
               <th colspan="4" class="grp-tta">2027 TTA Projection (可即時編輯)</th>
+              <th colspan="6" class="grp-tier">% of Sales by Winsight Tiers 達標判定</th>
               <th colspan="3" class="grp-ck1">0809 收入與調整明細</th>
             </tr>
             <tr class="col-row">
@@ -803,6 +836,12 @@
               <th data-sort="tta0824" data-tip="0824 2027 Projection">0824</th>
               <th data-sort="tta0838" data-tip="0838 2027 Projection">0838</th>
               <th data-sort="tta0809" data-tip="0809 WinSight 2027 Projection">0809</th>
+              <th data-sort="evalPct" class="right" id="thEvalPct" data-tip="2027 新增 0809 預估收入 ÷ Sales (FY預估)">0809 佔 Sales %</th>
+              <th data-sort="sBasicMin" class="right">Basic Min</th>
+              <th data-sort="sBasicRec" class="right">Basic Rec</th>
+              <th data-sort="sCharterMin" class="right">Charter Min</th>
+              <th data-sort="sCharterRec" class="right">Charter Rec</th>
+              <th data-sort="tierRank">達標等級</th>
               <th data-sort="new0809Rev" class="right" data-tip="2027 新增 0809 預估年收入">0809 預估收入</th>
               <th data-sort="adjNote">調整內容備註</th>
               <th data-sort="adjDelta" class="right">淨增加收入金額</th>
@@ -1051,8 +1090,10 @@ const state = {
   sortV: { col: 'purchase', dir: 'desc' }, pageV: 1, pageSizeV: 25,
   sortF: { col: 'purchase', dir: 'desc' }, pageF: 1, pageSizeF: 25,
   sortB: { col: 'buyer', dir: 'asc' },
+  tierBasis: 'sales',
+  new0809Tier: 'ALL',
   sortNB: { col: 'buyer', dir: 'asc' },
-  sortND: { col: 'new0809Rev', dir: 'desc' }, pageND: 1, pageSizeND: 100
+  sortND: { col: 'tierRank', dir: 'desc' }, pageND: 1, pageSizeND: 100
 };
 
 function syncBuyerUI() {
@@ -1177,7 +1218,7 @@ function renderKPIs() {
       <div class="kpi-card">
         <div class="kpi-label"><span>2027 新增 0809 筆數</span><span class="tag tag-y">新增 0809</span></div>
         <div class="kpi-val num">${list.length.toLocaleString()}</div>
-        <div class="kpi-sub">涵蓋 <b>${uniqueVendors}</b> 家廠商 · <b>${uniqueBuyers}</b> 個 Buyer Code</div>
+        <div class="kpi-sub">涵蓋 <b>${uniqueVendors}</b> 家廠商 · 達標 (≥Basic Min): <b style="color:var(--success)">${list.filter(x => x.tierRank >= 1).length}</b> 筆</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label"><span>涵蓋進貨額 (Purchase)</span></div>
@@ -1722,8 +1763,35 @@ function renderBuyerView() {
   `;
 }
 
+function evalWinsightTier(f, basis) {
+  const pct = basis === 'purchase'
+    ? (f.purchase > 0 ? (f.new0809Rev || 0) / f.purchase : 0)
+    : (f.sales > 0 ? (f.new0809Rev || 0) / f.sales : 0);
+  const bMin = f.sBasicMin || 0;
+  const bRec = f.sBasicRec || 0;
+  const cMin = f.sCharterMin || 0;
+  const cRec = f.sCharterRec || 0;
+  if (bMin <= 0) return { evalPct: pct, tierLabel: '無標準', tierRank: -1 };
+  if (cRec > 0 && pct >= cRec) return { evalPct: pct, tierLabel: 'Charter Rec', tierRank: 4 };
+  if (cMin > 0 && pct >= cMin) return { evalPct: pct, tierLabel: 'Charter Min', tierRank: 3 };
+  if (bRec > 0 && pct >= bRec) return { evalPct: pct, tierLabel: 'Basic Rec', tierRank: 2 };
+  if (pct >= bMin) return { evalPct: pct, tierLabel: 'Basic Min', tierRank: 1 };
+  return { evalPct: pct, tierLabel: '未達標', tierRank: 0 };
+}
+
+function tierBadgeHTML(label) {
+  if (label === 'Charter Rec') return '<span class="tag tag-purple">Charter Rec</span>';
+  if (label === 'Charter Min') return '<span class="tag tag-blue">Charter Min</span>';
+  if (label === 'Basic Rec') return '<span class="tag tag-cyan">Basic Rec</span>';
+  if (label === 'Basic Min') return '<span class="tag tag-y">Basic Min</span>';
+  if (label === '未達標') return '<span class="tag tag-danger">未達標</span>';
+  return '<span class="tag tag-n">無標準</span>';
+}
+
 function getFilteredNew0809() {
-  return getFilteredForecasts().filter(f => f.orig0809 === '-' && f.tta0809 !== '-');
+  return getFilteredForecasts()
+    .filter(f => f.orig0809 === '-' && f.tta0809 !== '-')
+    .map(f => ({ ...f, ...evalWinsightTier(f, state.tierBasis) }));
 }
 
 function getNew0809BuyerSummary(list) {
@@ -1733,7 +1801,8 @@ function getNew0809BuyerSummary(list) {
     if (!map[code]) {
       map[code] = {
         buyer: code, count: 0, vendors: new Set(),
-        purchase: 0, localTotal: 0, curTtaRev: 0, new0809Rev: 0, projTtaRev: 0, adjDelta: 0
+        purchase: 0, localTotal: 0, curTtaRev: 0, new0809Rev: 0, projTtaRev: 0, adjDelta: 0,
+        qualifiedCount: 0, tBasicMin: 0, tBasicRec: 0, tCharterMin: 0, tCharterRec: 0, tUnqualified: 0
       };
     }
     const b = map[code];
@@ -1745,6 +1814,11 @@ function getNew0809BuyerSummary(list) {
     b.new0809Rev += f.new0809Rev || 0;
     b.projTtaRev += f.projTtaRev || 0;
     b.adjDelta += f.adjDelta || 0;
+    if (f.tierLabel === 'Charter Rec') { b.tCharterRec++; b.qualifiedCount++; }
+    else if (f.tierLabel === 'Charter Min') { b.tCharterMin++; b.qualifiedCount++; }
+    else if (f.tierLabel === 'Basic Rec') { b.tBasicRec++; b.qualifiedCount++; }
+    else if (f.tierLabel === 'Basic Min') { b.tBasicMin++; b.qualifiedCount++; }
+    else if (f.tierLabel === '未達標') { b.tUnqualified++; }
   });
   return Object.values(map).map(b => ({
     buyer: b.buyer,
@@ -1756,7 +1830,13 @@ function getNew0809BuyerSummary(list) {
     new0809Rev: b.new0809Rev,
     projTtaRev: b.projTtaRev,
     adjDelta: b.adjDelta,
-    new0809Pct: b.purchase > 0 ? b.new0809Rev / b.purchase : 0
+    new0809Pct: b.purchase > 0 ? b.new0809Rev / b.purchase : 0,
+    qualifiedCount: b.qualifiedCount,
+    tBasicMin: b.tBasicMin,
+    tBasicRec: b.tBasicRec,
+    tCharterMin: b.tCharterMin,
+    tCharterRec: b.tCharterRec,
+    tUnqualified: b.tUnqualified
   }));
 }
 
@@ -1770,14 +1850,16 @@ window.exportNew0809BuyerCSV = function() {
   const tot = bRows.reduce((t, b) => {
     t.count += b.count; t.purchase += b.purchase; t.localTotal += b.localTotal;
     t.curTtaRev += b.curTtaRev; t.new0809Rev += b.new0809Rev; t.projTtaRev += b.projTtaRev; t.adjDelta += b.adjDelta;
+    t.qualifiedCount += b.qualifiedCount; t.tBasicMin += b.tBasicMin; t.tBasicRec += b.tBasicRec;
+    t.tCharterMin += b.tCharterMin; t.tCharterRec += b.tCharterRec; t.tUnqualified += b.tUnqualified;
     return t;
-  }, { count:0, purchase:0, localTotal:0, curTtaRev:0, new0809Rev:0, projTtaRev:0, adjDelta:0 });
+  }, { count:0, purchase:0, localTotal:0, curTtaRev:0, new0809Rev:0, projTtaRev:0, adjDelta:0, qualifiedCount:0, tBasicMin:0, tBasicRec:0, tCharterMin:0, tCharterRec:0, tUnqualified:0 });
   const totVendors = new Set(list.map(x => x.name)).size;
-  const headers = ['Buyer','新增0809廠編數','不重複廠商數','Purchase進貨總額','原Local費用合計','Current TTA收入','2027新增0809收入','2027 Proj.總收入','淨增加收入','0809佔NIV%'];
-  const rows = bRows.map(b => ['Buyer ' + b.buyer, b.count, b.vendorCount, Math.round(b.purchase), Math.round(b.localTotal), b.curTtaRev, b.new0809Rev, b.projTtaRev, b.adjDelta, (b.new0809Pct * 100).toFixed(4) + '%']);
+  const headers = ['Buyer','新增0809廠編數','不重複廠商數','Purchase進貨總額','原Local費用合計','Current TTA收入','2027新增0809收入','2027 Proj.總收入','淨增加收入','0809佔NIV%','達標筆數','Basic Min','Basic Rec','Charter Min','Charter Rec','未達標'];
+  const rows = bRows.map(b => ['Buyer ' + b.buyer, b.count, b.vendorCount, Math.round(b.purchase), Math.round(b.localTotal), b.curTtaRev, b.new0809Rev, b.projTtaRev, b.adjDelta, (b.new0809Pct * 100).toFixed(4) + '%', b.qualifiedCount, b.tBasicMin, b.tBasicRec, b.tCharterMin, b.tCharterRec, b.tUnqualified]);
   if (bRows.length > 0) {
     const totPct = tot.purchase > 0 ? (tot.new0809Rev / tot.purchase * 100).toFixed(4) + '%' : '0.0000%';
-    rows.push(['合計', tot.count, totVendors, Math.round(tot.purchase), Math.round(tot.localTotal), tot.curTtaRev, tot.new0809Rev, tot.projTtaRev, tot.adjDelta, totPct]);
+    rows.push(['合計', tot.count, totVendors, Math.round(tot.purchase), Math.round(tot.localTotal), tot.curTtaRev, tot.new0809Rev, tot.projTtaRev, tot.adjDelta, totPct, tot.qualifiedCount, tot.tBasicMin, tot.tBasicRec, tot.tCharterMin, tot.tCharterRec, tot.tUnqualified]);
   }
   const csvRows = [headers.map(csvCell).join(','), ...rows.map(r => r.map(csvCell).join(','))];
   const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -1792,18 +1874,28 @@ function renderNew0809View() {
   const bRows = getNew0809BuyerSummary(list);
   const sortedB = sortArr(bRows, state.sortNB);
 
+  const thEval = document.getElementById('thEvalPct');
+  if (thEval) {
+    thEval.textContent = state.tierBasis === 'purchase' ? '0809 佔 NIV %' : '0809 佔 Sales %';
+    thEval.dataset.tip = state.tierBasis === 'purchase'
+      ? '2027 新增 0809 預估收入 ÷ Purchase (FY NIV)'
+      : '2027 新增 0809 預估收入 ÷ Sales (FY預估)';
+  }
+
   const tot = bRows.reduce((t, b) => {
     t.count += b.count; t.purchase += b.purchase; t.localTotal += b.localTotal;
     t.curTtaRev += b.curTtaRev; t.new0809Rev += b.new0809Rev; t.projTtaRev += b.projTtaRev; t.adjDelta += b.adjDelta;
+    t.qualifiedCount += b.qualifiedCount; t.tBasicMin += b.tBasicMin; t.tBasicRec += b.tBasicRec;
+    t.tCharterMin += b.tCharterMin; t.tCharterRec += b.tCharterRec; t.tUnqualified += b.tUnqualified;
     return t;
-  }, { count:0, purchase:0, localTotal:0, curTtaRev:0, new0809Rev:0, projTtaRev:0, adjDelta:0 });
+  }, { count:0, purchase:0, localTotal:0, curTtaRev:0, new0809Rev:0, projTtaRev:0, adjDelta:0, qualifiedCount:0, tBasicMin:0, tBasicRec:0, tCharterMin:0, tCharterRec:0, tUnqualified:0 });
   const totVendors = new Set(list.map(x => x.name)).size;
   tot.new0809Pct = tot.purchase > 0 ? tot.new0809Rev / tot.purchase : 0;
 
   document.getElementById('new0809BuyerBanner').innerHTML = `
     <span class="tag tag-blue">${bRows.length} 個 Buyer</span>
-    <span class="tag tag-y">${tot.count} 筆廠編 · ${totVendors} 家廠商</span>
-    <span class="tag tag-warn">0809 收入: NT$ ${fmtExact(tot.new0809Rev)}</span>
+    <span class="tag tag-y">達標 ${tot.qualifiedCount} / ${tot.count} 筆</span>
+    <span class="tag tag-purple">Charter Rec: ${tot.tCharterRec}</span>
   `;
 
   // Chart 1: 0809 revenue by buyer
@@ -1815,7 +1907,7 @@ function renderNew0809View() {
         const w = (b.new0809Rev / maxRev) * 100;
         return `
           <div class="bar-row" onclick="toggleBuyer('${b.buyer}')">
-            <div class="bar-name" style="width:128px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(${b.count}筆)</span></div>
+            <div class="bar-name" style="width:142px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(達標${b.qualifiedCount}/${b.count})</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${w}%; background:var(--success);"></div></div>
             <div class="bar-val num" style="width:105px; color:var(--success); font-weight:600;">${fmtMoney(b.new0809Rev)}</div>
           </div>
@@ -1841,7 +1933,7 @@ function renderNew0809View() {
 
   // Buyer Code Summary Table
   document.querySelector('#tblNew0809Buyer tbody').innerHTML = sortedB.length === 0
-    ? '<tr><td colspan="10" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的新增 0809 資料</td></tr>'
+    ? '<tr><td colspan="16" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的新增 0809 資料</td></tr>'
     : sortedB.map(b => {
         const active = state.buyers.has(b.buyer);
         return `
@@ -1856,6 +1948,12 @@ function renderNew0809View() {
           <td class="right num" style="color:var(--primary); font-weight:600;">${fmtExact(b.projTtaRev)}</td>
           <td class="right num" style="font-weight:700; color:${b.adjDelta > 0 ? 'var(--success)' : (b.adjDelta < 0 ? 'var(--danger)' : 'var(--text-muted)')};">${b.adjDelta > 0 ? '+' + fmtExact(b.adjDelta) : fmtExact(b.adjDelta)}</td>
           <td class="right num">${fmtRatioPct(b.new0809Pct, 2)}</td>
+          <td class="right num">${b.qualifiedCount > 0 ? '<span class="tag tag-y">' + b.qualifiedCount + '</span>' : '<span style="color:var(--text-muted)">0</span>'}</td>
+          <td class="right num" style="color:${b.tBasicMin > 0 ? 'var(--success)' : 'var(--text-muted)'}; font-weight:${b.tBasicMin > 0 ? '600' : '400'};">${b.tBasicMin}</td>
+          <td class="right num" style="color:${b.tBasicRec > 0 ? '#0891b2' : 'var(--text-muted)'}; font-weight:${b.tBasicRec > 0 ? '600' : '400'};">${b.tBasicRec}</td>
+          <td class="right num" style="color:${b.tCharterMin > 0 ? 'var(--primary)' : 'var(--text-muted)'}; font-weight:${b.tCharterMin > 0 ? '600' : '400'};">${b.tCharterMin}</td>
+          <td class="right num" style="color:${b.tCharterRec > 0 ? 'var(--purple)' : 'var(--text-muted)'}; font-weight:${b.tCharterRec > 0 ? '700' : '400'};">${b.tCharterRec}</td>
+          <td class="right num" style="color:${b.tUnqualified > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${b.tUnqualified}</td>
         </tr>
       `; }).join('');
 
@@ -1871,23 +1969,34 @@ function renderNew0809View() {
       <td class="right num" style="color:var(--primary);">${fmtExact(tot.projTtaRev)}</td>
       <td class="right num" style="color:${tot.adjDelta >= 0 ? 'var(--success)' : 'var(--danger)'};">${tot.adjDelta > 0 ? '+' + fmtExact(tot.adjDelta) : fmtExact(tot.adjDelta)}</td>
       <td class="right num">${fmtRatioPct(tot.new0809Pct, 2)}</td>
+      <td class="right num" style="color:var(--success);">${tot.qualifiedCount}</td>
+      <td class="right num">${tot.tBasicMin}</td>
+      <td class="right num">${tot.tBasicRec}</td>
+      <td class="right num">${tot.tCharterMin}</td>
+      <td class="right num" style="color:var(--purple);">${tot.tCharterRec}</td>
+      <td class="right num" style="color:var(--danger);">${tot.tUnqualified}</td>
     </tr>
   `;
 
-  // Vendor Detail Table
-  const sortedD = sortArr(list, state.sortND);
+  // Vendor Detail Table (apply tier filter)
+  let detailList = list;
+  if (state.new0809Tier === 'QUALIFIED') detailList = list.filter(f => f.tierRank >= 1);
+  else if (state.new0809Tier !== 'ALL') detailList = list.filter(f => f.tierLabel === state.new0809Tier);
+
+  const sortedD = sortArr(detailList, state.sortND);
   const totalPages = Math.max(1, Math.ceil(sortedD.length / state.pageSizeND));
   if (state.pageND > totalPages) state.pageND = totalPages;
   const start = (state.pageND - 1) * state.pageSizeND;
   const pageRows = sortedD.slice(start, start + state.pageSizeND);
 
   document.querySelector('#tblNew0809Detail tbody').innerHTML = pageRows.length === 0
-    ? '<tr><td colspan="18" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的新增 0809 廠商明細</td></tr>'
+    ? '<tr><td colspan="24" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的新增 0809 廠商明細</td></tr>'
     : pageRows.map(f => {
         const ttaCell = (key) => {
           const edited = f[key] !== f.origTta[key];
           return `<td class="tta-td" onclick="event.stopPropagation()"><input type="text" class="tta-input ${edited ? 'edited' : ''}" value="${f[key]}" onchange="onTTAEdit(${f._idx}, '${key}', this)" title="原始值: ${f.origTta[key]}" /></td>`;
         };
+        const hlS = (t) => (t > 0 && f.evalPct >= t) ? 'hl-green' : '';
         return `
         <tr onclick="openVendorDrawer('${f.name.replace(/'/g, "\'")}')">
           <td class="nd-c0">${f.leadBuyer ? '<span class="tag tag-y">' + f.leadBuyer + '</span>' : ''}</td>
@@ -1905,6 +2014,12 @@ function renderNew0809View() {
           ${ttaCell('tta0824')}
           ${ttaCell('tta0838')}
           ${ttaCell('tta0809')}
+          <td class="right num" style="font-weight:700; color:var(--primary);">${fmtRatioPct(f.evalPct, 2)}</td>
+          <td class="right num ${hlS(f.sBasicMin)}">${fmtRatioPct(f.sBasicMin, 2)}</td>
+          <td class="right num ${hlS(f.sBasicRec)}">${fmtRatioPct(f.sBasicRec, 2)}</td>
+          <td class="right num ${hlS(f.sCharterMin)}">${fmtRatioPct(f.sCharterMin, 2)}</td>
+          <td class="right num ${hlS(f.sCharterRec)}">${fmtRatioPct(f.sCharterRec, 2)}</td>
+          <td style="text-align:center;">${tierBadgeHTML(f.tierLabel)}</td>
           <td class="right num" style="color:var(--success); font-weight:700;">${fmtExact(f.new0809Rev)}</td>
           <td style="font-size:11.5px; color:var(--warning); font-weight:600;">${f.adjNote}</td>
           <td class="right num" style="font-weight:700; color:${f.adjDelta > 0 ? 'var(--success)' : (f.adjDelta < 0 ? 'var(--danger)' : 'var(--text-muted)')};">${f.adjDelta > 0 ? '+' + fmtExact(f.adjDelta) : fmtExact(f.adjDelta)}</td>
@@ -1958,6 +2073,8 @@ document.getElementById('buyerRankMetric').onchange = e => { state.buyerRankMetr
 document.getElementById('pageSizeVendor').onchange = e => { state.pageSizeV = Number(e.target.value); state.pageV = 1; renderVendorView(); };
 document.getElementById('pageSizeForecast').onchange = e => { state.pageSizeF = Number(e.target.value); state.pageF = 1; renderForecastView(); };
 document.getElementById('pageSizeNew0809').onchange = e => { state.pageSizeND = Number(e.target.value); state.pageND = 1; renderNew0809View(); };
+document.getElementById('fTierBasis').onchange = e => { state.tierBasis = e.target.value; state.pageND = 1; renderAll(); };
+document.getElementById('fNew0809Tier').onchange = e => { state.new0809Tier = e.target.value; state.pageND = 1; renderNew0809View(); };
 
 function bindSort(tableId, sortObj, renderFn) {
   document.querySelectorAll('#' + tableId + ' th[data-sort]').forEach(th => {
@@ -2025,9 +2142,13 @@ document.getElementById('btnExport').onclick = () => {
     }
     filename = 'WinSight_BuyerCode彙總_篩選.csv';
   } else if (state.tab === 'new0809') {
-    const dRows = sortArr(getFilteredNew0809(), state.sortND);
-    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','2027_0809預估收入','調整內容備註','淨增加收入金額'];
-    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, r.new0809Rev, r.adjNote || '-', r.adjDelta]);
+    let dList = getFilteredNew0809();
+    if (state.new0809Tier === 'QUALIFIED') dList = dList.filter(f => f.tierRank >= 1);
+    else if (state.new0809Tier !== 'ALL') dList = dList.filter(f => f.tierLabel === state.new0809Tier);
+    const dRows = sortArr(dList, state.sortND);
+    const pctColName = state.tierBasis === 'purchase' ? '0809佔NIV%' : '0809佔Sales%';
+    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809',pctColName,'Sales Basic Min','Sales Basic Rec','Sales Charter Min','Sales Charter Rec','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
+    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.evalPct*100).toFixed(2)+'%', (r.sBasicMin*100).toFixed(2)+'%', (r.sBasicRec*100).toFixed(2)+'%', (r.sCharterMin*100).toFixed(2)+'%', (r.sCharterRec*100).toFixed(2)+'%', r.tierLabel, r.new0809Rev, r.adjNote || '-', r.adjDelta]);
     filename = 'WinSight_2027新增0809_廠商明細.csv';
   } else {
     rows = getFilteredVendors().map(r => [r.win, r.name, r.purchase, r.sf0804, r.sf0824, r.sf0838, r.sf0809, r.basicMinCK, r.basicRecCK, r.charterMinCK, r.charterRecCK, r.basicMinCK1, r.basicRecCK1, r.charterMinCK1, r.charterRecCK1, r.basicMinK, r.basicRecK, r.charterMinK, r.charterRecK, r.basicMinPct, r.basicRecPct, r.charterMinPct, r.charterRecPct]);
