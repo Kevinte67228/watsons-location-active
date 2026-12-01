@@ -368,7 +368,7 @@
   <div class="tabs">
     <button class="tab active" data-tab="forecast">📋 1-12月 (預估) (1,161)</button>
     <button class="tab" data-tab="buyer">📊 Buyer Code 彙總 (12)</button>
-    <button class="tab" data-tab="new0809" id="tabNew0809">✨ 2027 新增 0809 (78)</button>
+    <button class="tab" data-tab="new0809" id="tabNew0809">✨ 2027 新增 0809 (75)</button>
     <button class="tab" data-tab="vendor">🏢 By 廠商 (797)</button>
   </div>
 
@@ -788,7 +788,7 @@
       <div class="card-header">
         <div>
           <h3 class="card-title">2027 新增 0809 廠商明細表</h3>
-          <div class="card-sub">顯示所有「Current 0809 = -」且「2027 Projection 0809 ≠ -」之廠編明細；可直接修改 2027 TTA 欄位即時試算，點擊列可開啟廠商詳情面板</div>
+          <div class="card-sub">顯示所有 Active = A 且「Current 0809 = -、2027 Projection 0809 ≠ -」之廠編明細（已排除 Active = NA）；可直接修改 2027 TTA 欄位即時試算</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           <select class="select" id="fNew0809Tier" style="padding:4px 8px; font-size:12px;">
@@ -1790,7 +1790,7 @@ function tierBadgeHTML(label) {
 
 function getFilteredNew0809() {
   return getFilteredForecasts()
-    .filter(f => f.orig0809 === '-' && f.tta0809 !== '-')
+    .filter(f => f.orig0809 === '-' && f.tta0809 !== '-' && (f.active || 'NA') === 'A')
     .map(f => ({ ...f, ...evalWinsightTier(f, state.tierBasis) }));
 }
 
@@ -2036,7 +2036,7 @@ function renderAll() {
   document.getElementById('fgConsign').classList.toggle('hidden', state.tab === 'vendor');
   document.getElementById('fgLocalGt').classList.toggle('hidden', state.tab === 'vendor');
 
-  const totalNew0809Count = forecasts.filter(f => f.orig0809 === '-' && f.tta0809 !== '-').length;
+  const totalNew0809Count = forecasts.filter(f => f.orig0809 === '-' && f.tta0809 !== '-' && (f.active || 'NA') === 'A').length;
   const tabNew0809El = document.getElementById('tabNew0809');
   if (tabNew0809El) tabNew0809El.textContent = `✨ 2027 新增 0809 (${totalNew0809Count})`;
 
