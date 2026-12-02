@@ -285,15 +285,15 @@
   #tblNew0809Detail thead tr.col-row th.nd-c2,
   #tblNew0809Detail thead tr.col-row th.nd-c3 { z-index: 5 !important; }
   #tblNew0809Detail thead tr.col-row th:nth-child(4),
-  #tblNew0809Detail thead tr.col-row th:nth-child(7),
-  #tblNew0809Detail thead tr.col-row th:nth-child(11),
-  #tblNew0809Detail thead tr.col-row th:nth-child(15),
-  #tblNew0809Detail thead tr.col-row th:nth-child(23),
+  #tblNew0809Detail thead tr.col-row th:nth-child(8),
+  #tblNew0809Detail thead tr.col-row th:nth-child(12),
+  #tblNew0809Detail thead tr.col-row th:nth-child(16),
+  #tblNew0809Detail thead tr.col-row th:nth-child(24),
   #tblNew0809Detail tbody td:nth-child(4),
-  #tblNew0809Detail tbody td:nth-child(7),
-  #tblNew0809Detail tbody td:nth-child(11),
-  #tblNew0809Detail tbody td:nth-child(15),
-  #tblNew0809Detail tbody td:nth-child(23) { border-right: 2px solid var(--sec-border) !important; }
+  #tblNew0809Detail tbody td:nth-child(8),
+  #tblNew0809Detail tbody td:nth-child(12),
+  #tblNew0809Detail tbody td:nth-child(16),
+  #tblNew0809Detail tbody td:nth-child(24) { border-right: 2px solid var(--sec-border) !important; }
   .tag {
     display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
   }
@@ -807,6 +807,11 @@
           <div class="card-sub">顯示所有 Active = A 且「Current 0809 = -、2027 Projection 0809 ≠ -」之廠編明細（已排除 Active = NA）；可直接修改 2027 TTA 欄位即時試算</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <select class="select" id="fNew0809Win" style="padding:4px 8px; font-size:12px;">
+            <option value="ALL">Win 篩選：全部</option>
+            <option value="Y">Win (Y)</option>
+            <option value="N">Non-Win (N)</option>
+          </select>
           <select class="select" id="fNew0809Tier" style="padding:4px 8px; font-size:12px;">
             <option value="ALL">等級篩選：全部</option>
             <option value="QUALIFIED">已達標 (≥ Basic Min)</option>
@@ -830,7 +835,7 @@
           <thead>
             <tr class="grp-row">
               <th colspan="4" class="grp-basic nd-g1">基本資訊 (Supplier)</th>
-              <th colspan="3" class="grp-basic">狀態 &amp; NIV</th>
+              <th colspan="4" class="grp-basic">狀態 &amp; NIV</th>
               <th colspan="4" class="grp-basic">Current TTA</th>
               <th colspan="4" class="grp-tta">2027 TTA Projection (可即時編輯)</th>
               <th colspan="8" class="grp-tier">Winsight Tiers 達標判定 (Purchase % / NIV 基準)</th>
@@ -843,6 +848,7 @@
               <th data-sort="name" class="nd-c3">Supplier_Name</th>
               <th data-sort="active">Active</th>
               <th data-sort="consign">Consign</th>
+              <th data-sort="win">Win</th>
               <th data-sort="purchase" class="right">Purchase</th>
               <th data-sort="orig0804" data-tip="0804 Current TTA">0804</th>
               <th data-sort="orig0824" data-tip="0824 Current TTA">0824</th>
@@ -1111,6 +1117,7 @@ const state = {
   sortB: { col: 'buyer', dir: 'asc' },
   tierBasis: 'sales',
   new0809Scope: 'new',
+  new0809Win: 'ALL',
   new0809Tier: 'ALL',
   sortNB: { col: 'buyer', dir: 'asc' },
   sortND: { col: 'tierRank', dir: 'desc' }, pageND: 1, pageSizeND: 100
@@ -2048,10 +2055,11 @@ function renderNew0809View() {
     </tr>
   `;
 
-  // Vendor Detail Table (apply tier filter)
+  // Vendor Detail Table (apply Win & tier filter)
   let detailList = list;
-  if (state.new0809Tier === 'QUALIFIED') detailList = list.filter(f => f.tierRank >= 1);
-  else if (state.new0809Tier !== 'ALL') detailList = list.filter(f => f.tierLabel === state.new0809Tier);
+  if (state.new0809Win !== 'ALL') detailList = detailList.filter(f => (f.win === 'Y' ? 'Y' : 'N') === state.new0809Win);
+  if (state.new0809Tier === 'QUALIFIED') detailList = detailList.filter(f => f.tierRank >= 1);
+  else if (state.new0809Tier !== 'ALL') detailList = detailList.filter(f => f.tierLabel === state.new0809Tier);
 
   const sortedD = sortArr(detailList, state.sortND);
   const totalPages = Math.max(1, Math.ceil(sortedD.length / state.pageSizeND));
@@ -2060,7 +2068,7 @@ function renderNew0809View() {
   const pageRows = sortedD.slice(start, start + state.pageSizeND);
 
   document.querySelector('#tblNew0809Detail tbody').innerHTML = pageRows.length === 0
-    ? '<tr><td colspan="26" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的新增 0809 廠商明細</td></tr>'
+    ? '<tr><td colspan="27" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的新增 0809 廠商明細</td></tr>'
     : pageRows.map(f => {
         const ttaCell = (key) => {
           const edited = f[key] !== f.origTta[key];
@@ -2075,6 +2083,7 @@ function renderNew0809View() {
           <td class="nd-c3" style="font-weight:600; overflow:hidden; text-overflow:ellipsis;" title="${f.name}">${f.name}</td>
           <td>${f.active || 'NA'}</td>
           <td>${f.consign || 'NA'}</td>
+          <td><span class="tag ${f.win === 'Y' ? 'tag-y' : 'tag-n'}">${f.win || 'N'}</span></td>
           <td class="right num">${fmtExact(f.purchase)}</td>
           <td class="num" style="text-align:center; color:var(--text-muted);">${f.orig0804}</td>
           <td class="num" style="text-align:center; color:var(--text-muted);">${f.orig0824}</td>
@@ -2162,6 +2171,7 @@ document.getElementById('buyerRankMetric').onchange = e => { state.buyerRankMetr
 document.getElementById('pageSizeVendor').onchange = e => { state.pageSizeV = Number(e.target.value); state.pageV = 1; renderVendorView(); };
 document.getElementById('pageSizeForecast').onchange = e => { state.pageSizeF = Number(e.target.value); state.pageF = 1; renderForecastView(); };
 document.getElementById('pageSizeNew0809').onchange = e => { state.pageSizeND = Number(e.target.value); state.pageND = 1; renderNew0809View(); };
+document.getElementById('fNew0809Win').onchange = e => { state.new0809Win = e.target.value; state.pageND = 1; renderNew0809View(); };
 document.getElementById('fNew0809Tier').onchange = e => { state.new0809Tier = e.target.value; state.pageND = 1; renderNew0809View(); };
 
 function bindSort(tableId, sortObj, renderFn) {
@@ -2231,11 +2241,12 @@ document.getElementById('btnExport').onclick = () => {
     filename = 'WinSight_BuyerCode彙總_篩選.csv';
   } else if (state.tab === 'new0809') {
     let dList = getFilteredNew0809();
+    if (state.new0809Win !== 'ALL') dList = dList.filter(f => (f.win === 'Y' ? 'Y' : 'N') === state.new0809Win);
     if (state.new0809Tier === 'QUALIFIED') dList = dList.filter(f => f.tierRank >= 1);
     else if (state.new0809Tier !== 'ALL') dList = dList.filter(f => f.tierLabel === state.new0809Tier);
     const dRows = sortArr(dList, state.sortND);
-    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','Data Fee of Sales%','Data Fee of NIV%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
-    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.salesInvestPct*100).toFixed(2)+'%', (r.nivInvestPct*100).toFixed(2)+'%', (r.evalPct*100).toFixed(2)+'%', (r.basicMin*100).toFixed(2)+'%', (r.basicRec*100).toFixed(2)+'%', (r.charterMin*100).toFixed(2)+'%', (r.charterRec*100).toFixed(2)+'%', r.tierLabel, r.proj0809Rev, r.adjNote || '-', r.adjDelta]);
+    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Win','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','Data Fee of Sales%','Data Fee of NIV%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
+    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, r.win || 'N', Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.salesInvestPct*100).toFixed(2)+'%', (r.nivInvestPct*100).toFixed(2)+'%', (r.evalPct*100).toFixed(2)+'%', (r.basicMin*100).toFixed(2)+'%', (r.basicRec*100).toFixed(2)+'%', (r.charterMin*100).toFixed(2)+'%', (r.charterRec*100).toFixed(2)+'%', r.tierLabel, r.proj0809Rev, r.adjNote || '-', r.adjDelta]);
     filename = 'WinSight_2027新增0809_廠商明細.csv';
   } else {
     rows = getFilteredVendors().map(r => [r.win, r.name, r.purchase, r.sf0804, r.sf0824, r.sf0838, r.sf0809, r.basicMinCK, r.basicRecCK, r.charterMinCK, r.charterRecCK, r.basicMinCK1, r.basicRecCK1, r.charterMinCK1, r.charterRecCK1, r.basicMinK, r.basicRecK, r.charterMinK, r.charterRecK, r.basicMinPct, r.basicRecPct, r.charterMinPct, r.charterRecPct]);
