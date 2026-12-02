@@ -832,7 +832,7 @@
               <th data-sort="tta0824" data-tip="0824 2027 Projection">0824</th>
               <th data-sort="tta0838" data-tip="0838 2027 Projection">0838</th>
               <th data-sort="tta0809" data-tip="0809 WinSight 2027 Projection">0809</th>
-              <th data-sort="salesInvestPct" class="right" id="thEvalPct" data-tip="廠商投資比例：2027 新增 0809 預估收入 ÷ Sales (FY預估)">0809 佔 Sales %</th>
+              <th data-sort="salesInvestPct" class="right" id="thEvalPct" data-tip="廠商投資比例：2027 四項 Projection 總費用 (0804+0824+0838+0809) ÷ Sales (FY預估)">Data Fee of Sales %</th>
               <th data-sort="evalPct" class="right" data-tip="2027 新增 0809 預估收入 ÷ Purchase (FY NIV)">0809 佔 NIV %</th>
               <th data-sort="basicMin" class="right" data-tip="Winsight Tiers Basic Min (NIV %)">Basic Min</th>
               <th data-sort="basicRec" class="right" data-tip="Winsight Tiers Basic Rec (NIV %)">Basic Rec</th>
@@ -1762,7 +1762,7 @@ function renderBuyerView() {
 
 function evalWinsightTier(f) {
   const pct = f.purchase > 0 ? (f.new0809Rev || 0) / f.purchase : 0;
-  const salesInvestPct = f.sales > 0 ? (f.new0809Rev || 0) / f.sales : 0;
+  const salesInvestPct = f.sales > 0 ? (f.projTtaRev || 0) / f.sales : 0;
   const bMin = f.basicMin || 0;
   const bRec = f.basicRec || 0;
   const cMin = f.charterMin || 0;
@@ -2135,7 +2135,7 @@ document.getElementById('btnExport').onclick = () => {
     if (state.new0809Tier === 'QUALIFIED') dList = dList.filter(f => f.tierRank >= 1);
     else if (state.new0809Tier !== 'ALL') dList = dList.filter(f => f.tierLabel === state.new0809Tier);
     const dRows = sortArr(dList, state.sortND);
-    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','0809佔Sales%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
+    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','Data Fee of Sales%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
     rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.salesInvestPct*100).toFixed(2)+'%', (r.evalPct*100).toFixed(2)+'%', (r.basicMin*100).toFixed(2)+'%', (r.basicRec*100).toFixed(2)+'%', (r.charterMin*100).toFixed(2)+'%', (r.charterRec*100).toFixed(2)+'%', r.tierLabel, r.new0809Rev, r.adjNote || '-', r.adjDelta]);
     filename = 'WinSight_2027新增0809_廠商明細.csv';
   } else {
