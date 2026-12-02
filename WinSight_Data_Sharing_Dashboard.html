@@ -736,8 +736,8 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">各 Buyer 新增 0809 預估收入排行</h3>
-            <div class="card-sub">僅統計 Current TTA 原無 0809、2027 Projection 新增 0809 之項目；點擊可篩選下方明細</div>
+            <h3 class="card-title" id="new0809RevChartTitle">各 Buyer 新增 0809 預估收入排行</h3>
+            <div class="card-sub" id="new0809RevChartSub">僅統計 Current TTA 原無 0809、2027 Projection 新增 0809 之項目；點擊可篩選下方明細</div>
           </div>
         </div>
         <div id="new0809RevChart"></div>
@@ -745,8 +745,8 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">各 Buyer 新增 0809 淨增加收入 (adjDelta)</h3>
-            <div class="card-sub">已扣除同列 Local (0804/0824/0838) 同步調整之淨收入變化；點擊可篩選下方明細</div>
+            <h3 class="card-title" id="new0809DeltaChartTitle">各 Buyer 新增 0809 淨增加收入 (adjDelta)</h3>
+            <div class="card-sub" id="new0809DeltaChartSub">已扣除同列 Local (0804/0824/0838) 同步調整之淨收入變化；點擊可篩選下方明細</div>
           </div>
         </div>
         <div id="new0809DeltaChart"></div>
@@ -1833,7 +1833,7 @@ function getNew0809BuyerSummary(list) {
     if (!map[code]) {
       map[code] = {
         buyer: code, count: 0, vendors: new Set(),
-        purchase: 0, localTotal: 0, curTtaRev: 0, new0809Rev: 0, projTtaRev: 0, adjDelta: 0,
+        purchase: 0, localTotal: 0, curTtaRev: 0, new0809Rev: 0, exist0809Rev: 0, onlyNew0809Rev: 0, existCount: 0, newCount: 0, projTtaRev: 0, adjDelta: 0,
         qualifiedCount: 0, tBasicMin: 0, tBasicRec: 0, tCharterMin: 0, tCharterRec: 0, tUnqualified: 0
       };
     }
@@ -1844,6 +1844,8 @@ function getNew0809BuyerSummary(list) {
     b.localTotal += f.localTotal || 0;
     b.curTtaRev += f.curTtaRev || 0;
     b.new0809Rev += f.proj0809Rev || 0;
+    if (f.orig0809 !== '-') { b.existCount++; b.exist0809Rev += f.proj0809Rev || 0; }
+    else { b.newCount++; b.onlyNew0809Rev += f.proj0809Rev || 0; }
     b.projTtaRev += f.projTtaRev || 0;
     b.adjDelta += f.adjDelta || 0;
     if (f.tierLabel === 'Charter Rec') { b.tCharterRec++; b.qualifiedCount++; }
@@ -1860,6 +1862,10 @@ function getNew0809BuyerSummary(list) {
     localTotal: b.localTotal,
     curTtaRev: b.curTtaRev,
     new0809Rev: b.new0809Rev,
+    exist0809Rev: b.exist0809Rev,
+    onlyNew0809Rev: b.onlyNew0809Rev,
+    existCount: b.existCount,
+    newCount: b.newCount,
     projTtaRev: b.projTtaRev,
     adjDelta: b.adjDelta,
     new0809Pct: b.purchase > 0 ? b.new0809Rev / b.purchase : 0,
@@ -1923,33 +1929,72 @@ function renderNew0809View() {
     <span class="tag tag-purple">Charter Rec: ${tot.tCharterRec}</span>
   `;
 
-  // Chart 1: 0809 revenue by buyer
+  const isAllScope = state.new0809Scope === 'all';
+  const totExistRev = bRows.reduce((s, b) => s + b.exist0809Rev, 0);
+  const totOnlyNewRev = bRows.reduce((s, b) => s + b.onlyNew0809Rev, 0);
+
+  document.getElementById('new0809RevChartTitle').textContent = isAllScope
+    ? '各 Buyer 2027 全部 0809 收入組成（2026 既有 vs 2027 新增）'
+    : '各 Buyer 2027 新增 0809 預估收入排行';
+  document.getElementById('new0809RevChartSub').textContent = isAllScope
+    ? '堆疊顯示「2026 既有 0809 (青藍)」+「2027 新增 0809 (翠綠)」；點擊可篩選下方明細'
+    : '僅統計 Current TTA 原無 0809、2027 Projection 新增 0809 之項目；點擊可篩選下方明細';
+  document.getElementById('new0809DeltaChartTitle').textContent = isAllScope
+    ? '各 Buyer 2027 全部 0809 淨增加收入 (adjDelta)'
+    : '各 Buyer 2027 新增 0809 淨增加收入 (adjDelta)';
+  document.getElementById('new0809DeltaChartSub').textContent = isAllScope
+    ? '含既有 0809 廠編於 2027 調整 Local 條件之淨收入變化；點擊可篩選下方明細'
+    : '已扣除同列 Local (0804/0824/0838) 同步調整之淨收入變化；點擊可篩選下方明細';
+
+  // Chart 1: 0809 revenue by buyer (Stacked in 'all' mode, single green bar in 'new' mode)
   const byRev = [...bRows].sort((a, b) => b.new0809Rev - a.new0809Rev);
   const maxRev = Math.max(...byRev.map(x => x.new0809Rev), 1);
+  const revLegend = isAllScope
+    ? `<div style="display:flex; gap:14px; font-size:11.5px; margin-bottom:10px; color:var(--text-muted);">
+         <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:10px; height:10px; border-radius:2px; background:var(--cyan); display:inline-block;"></span>2026 既有 0809: <b style="color:var(--text);">${fmtMoney(totExistRev)}</b></span>
+         <span style="display:inline-flex; align-items:center; gap:5px;"><span style="width:10px; height:10px; border-radius:2px; background:var(--success); display:inline-block;"></span>2027 新增 0809: <b style="color:var(--success);">${fmtMoney(totOnlyNewRev)}</b></span>
+       </div>`
+    : '';
   document.getElementById('new0809RevChart').innerHTML = byRev.length === 0
-    ? '<div style="color:var(--text-muted); padding:20px 0;">無符合條件的新增 0809 資料</div>'
-    : byRev.map(b => {
+    ? '<div style="color:var(--text-muted); padding:20px 0;">無符合條件的 0809 資料</div>'
+    : revLegend + byRev.map(b => {
+        if (isAllScope) {
+          const wExist = (b.exist0809Rev / maxRev) * 100;
+          const wNew = (b.onlyNew0809Rev / maxRev) * 100;
+          const tipTxt = `Buyer ${b.buyer}｜既有 ${b.existCount} 筆: NT$ ${fmtExact(b.exist0809Rev)} + 新增 ${b.newCount} 筆: NT$ ${fmtExact(b.onlyNew0809Rev)}`;
+          return `
+            <div class="bar-row" onclick="toggleBuyer('${b.buyer}')" title="${tipTxt}">
+              <div class="bar-name" style="width:148px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(${b.existCount}舊+${b.newCount}新)</span></div>
+              <div class="bar-track" style="display:flex; overflow:hidden;">
+                <div style="width:${wExist}%; height:100%; background:var(--cyan);"></div>
+                <div style="width:${wNew}%; height:100%; background:var(--success);"></div>
+              </div>
+              <div class="bar-val num" style="width:105px; color:var(--text); font-weight:600;">${fmtMoney(b.new0809Rev)}</div>
+            </div>
+          `;
+        }
         const w = (b.new0809Rev / maxRev) * 100;
         return `
           <div class="bar-row" onclick="toggleBuyer('${b.buyer}')">
-            <div class="bar-name" style="width:142px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(達標${b.qualifiedCount}/${b.count})</span></div>
+            <div class="bar-name" style="width:148px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(達標${b.qualifiedCount}/${b.count})</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${w}%; background:var(--success);"></div></div>
             <div class="bar-val num" style="width:105px; color:var(--success); font-weight:600;">${fmtMoney(b.new0809Rev)}</div>
           </div>
         `;
-      }).join('') + `<div style="padding-top:10px; border-top:1px solid var(--border); display:flex; justify-content:space-between; font-size:13px; font-weight:700;"><span>合計新增 0809 收入</span><span class="num" style="color:var(--success)">NT$ ${fmtExact(tot.new0809Rev)}</span></div>`;
+      }).join('') + `<div style="padding-top:10px; border-top:1px solid var(--border); display:flex; justify-content:space-between; font-size:13px; font-weight:700;"><span>${isAllScope ? '合計 2027 全部 0809 收入' : '合計新增 0809 收入'}</span><span class="num" style="color:var(--success)">NT$ ${fmtExact(tot.new0809Rev)}</span></div>`;
 
   // Chart 2: net adjDelta by buyer
   const byDelta = [...bRows].sort((a, b) => b.adjDelta - a.adjDelta);
   const maxD = Math.max(...byDelta.map(x => Math.abs(x.adjDelta)), 1);
   document.getElementById('new0809DeltaChart').innerHTML = byDelta.length === 0
-    ? '<div style="color:var(--text-muted); padding:20px 0;">無符合條件的新增 0809 資料</div>'
+    ? '<div style="color:var(--text-muted); padding:20px 0;">無符合條件的 0809 資料</div>'
     : byDelta.map(b => {
         const w = (Math.abs(b.adjDelta) / maxD) * 100;
         const color = b.adjDelta >= 0 ? 'var(--primary)' : 'var(--danger)';
+        const subMeta = isAllScope ? `${b.vendorCount}家·達標${b.qualifiedCount}/${b.count}` : `${b.vendorCount}家`;
         return `
           <div class="bar-row" onclick="toggleBuyer('${b.buyer}')">
-            <div class="bar-name" style="width:128px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(${b.vendorCount}家)</span></div>
+            <div class="bar-name" style="width:148px;"><b>Buyer ${b.buyer}</b> <span style="color:var(--text-muted); font-size:11px;">(${subMeta})</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${w}%; background:${color};"></div></div>
             <div class="bar-val num" style="width:105px; color:${color}; font-weight:600;">${b.adjDelta >= 0 ? '+' : ''}${fmtMoney(b.adjDelta)}</div>
           </div>
