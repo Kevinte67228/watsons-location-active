@@ -1033,8 +1033,68 @@ const forecasts = RAW_DATA.forecast.map((f, idx) => {
     adjDelta: 0
   };
   apply2027PresetToRow(row);
+  row.defaultTta = {
+    tta0804: row.tta0804,
+    tta0824: row.tta0824,
+    tta0838: row.tta0838,
+    tta0809: row.tta0809
+  };
   return row;
 });
+
+const TTA_STORAGE_KEY = 'WINSIGHT_2027_TTA_OVERRIDES_V1';
+
+function loadSavedTTAOverrides() {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(TTA_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveTTAOverridesToStorage() {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const overrides = {};
+    forecasts.forEach(f => {
+      const changedFromDefault =
+        f.tta0804 !== f.defaultTta.tta0804 ||
+        f.tta0824 !== f.defaultTta.tta0824 ||
+        f.tta0838 !== f.defaultTta.tta0838 ||
+        f.tta0809 !== f.defaultTta.tta0809;
+      if (changedFromDefault) {
+        overrides[f.link] = {
+          tta0804: f.tta0804,
+          tta0824: f.tta0824,
+          tta0838: f.tta0838,
+          tta0809: f.tta0809
+        };
+      }
+    });
+    const keys = Object.keys(overrides);
+    if (keys.length === 0) localStorage.removeItem(TTA_STORAGE_KEY);
+    else localStorage.setItem(TTA_STORAGE_KEY, JSON.stringify(overrides));
+  } catch (e) {}
+}
+
+function getSavedOverrideCount() {
+  return Object.keys(loadSavedTTAOverrides()).length;
+}
+
+(function applySavedOverridesOnLoad() {
+  const overrides = loadSavedTTAOverrides();
+  forecasts.forEach(f => {
+    const ov = overrides[f.link];
+    if (ov) {
+      if (ov.tta0804 !== undefined) f.tta0804 = ov.tta0804;
+      if (ov.tta0824 !== undefined) f.tta0824 = ov.tta0824;
+      if (ov.tta0838 !== undefined) f.tta0838 = ov.tta0838;
+      if (ov.tta0809 !== undefined) f.tta0809 = ov.tta0809;
+    }
+  });
+})();
 
 function recomputeRowAdjustment(f) {
   const codes = [
@@ -1074,6 +1134,7 @@ window.onTTAEdit = function(idx, key, inputEl) {
   if (!f) return;
   f[key] = inputEl.value;
   recomputeRowAdjustment(f);
+  saveTTAOverridesToStorage();
   renderAll();
 };
 
@@ -1085,6 +1146,7 @@ window.resetAllTTA = function() {
     f.tta0809 = f.origTta.tta0809;
     recomputeRowAdjustment(f);
   });
+  saveTTAOverridesToStorage();
   renderAll();
 };
 
@@ -1093,6 +1155,7 @@ window.restore2027Preset = function() {
     apply2027PresetToRow(f);
     recomputeRowAdjustment(f);
   });
+  try { if (typeof localStorage !== 'undefined') localStorage.removeItem(TTA_STORAGE_KEY); } catch (e) {}
   renderAll();
 };
 
@@ -1420,9 +1483,11 @@ function renderForecastView() {
 
   const adjRows = forecasts.filter(f => f.adjNote !== '-');
   const totalAdjDelta = adjRows.reduce((s, f) => s + f.adjDelta, 0);
+  const savedCnt = getSavedOverrideCount();
+  const savedBadge = savedCnt > 0 ? `<span class="tag tag-y" title="您的手動修改已自動儲存在此瀏覽器中，重新整理不會遺失">💾 本機暫存 ${savedCnt} 筆修改</span>` : '';
   document.getElementById('ttaSimBanner').innerHTML = adjRows.length === 0
-    ? '<span style="color:var(--text-muted);">點擊下方 TTA 欄位 (0804/0824/0838/0809) 可直接修改條件並試算收入變化</span> <button class="btn" style="padding:2px 8px; font-size:11.5px;" onclick="restore2027Preset()">↺ 套用 2027 預設</button>'
-    : `<span>已調整: <b>${adjRows.length}</b> 筆</span>
+    ? `${savedBadge}<span style="color:var(--text-muted);">點擊下方 TTA 欄位 (0804/0824/0838/0809) 可直接修改條件並試算收入變化（自動暫存於本機）</span> <button class="btn" style="padding:2px 8px; font-size:11.5px;" onclick="restore2027Preset()">↺ 套用 2027 預設</button>`
+    : `${savedBadge}<span>已調整: <b>${adjRows.length}</b> 筆</span>
        <span>預估增加收入: <b class="num" style="color:${totalAdjDelta >= 0 ? 'var(--success)' : 'var(--danger)'}">${totalAdjDelta >= 0 ? '+' : ''}NT$ ${fmtExact(totalAdjDelta)}</b></span>
        <button class="btn" style="padding:2px 8px; font-size:11.5px;" onclick="restore2027Preset()">↺ 還原 2027 預設</button>
        <button class="btn" style="padding:2px 8px; font-size:11.5px;" onclick="resetAllTTA()">↺ 歸零回 Current</button>`;
@@ -2133,9 +2198,13 @@ function renderAll() {
   });
   const hintEl = document.getElementById('new0809ScopeHint');
   if (hintEl) {
-    hintEl.textContent = state.new0809Scope === 'all'
+    const savedCnt = getSavedOverrideCount();
+    const baseTxt = state.new0809Scope === 'all'
       ? `目前顯示：全部 2027 0809（含 2026 既有 ${totalAll0809Count - totalNew0809Count} 筆 + 2027 新增 ${totalNew0809Count} 筆）`
       : `目前顯示：2027 新導入 0809（Active = A，不含 2026 既有 ${totalAll0809Count - totalNew0809Count} 筆）`;
+    hintEl.innerHTML = savedCnt > 0
+      ? `${baseTxt} · <span class="tag tag-y">💾 本機暫存 ${savedCnt} 筆修改</span> <button class="btn" style="padding:2px 8px; font-size:11.5px;" onclick="restore2027Preset()">↺ 還原 2027 預設</button>`
+      : baseTxt;
   }
 
   document.getElementById('viewVendor').classList.toggle('hidden', state.tab !== 'vendor');
