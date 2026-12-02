@@ -832,7 +832,7 @@
               <th data-sort="tta0824" data-tip="0824 2027 Projection">0824</th>
               <th data-sort="tta0838" data-tip="0838 2027 Projection">0838</th>
               <th data-sort="tta0809" data-tip="0809 WinSight 2027 Projection">0809</th>
-              <th data-sort="evalPct" class="right" id="thEvalPct" data-tip="2027 新增 0809 預估收入 ÷ Purchase (FY NIV)">0809 佔 Purchase %</th>
+              <th data-sort="salesInvestPct" class="right" id="thEvalPct" data-tip="廠商投資比例：2027 新增 0809 預估收入 ÷ Sales (FY預估)">0809 佔 Sales %</th>
               <th data-sort="basicMin" class="right" data-tip="Winsight Tiers Basic Min (NIV %)">Basic Min</th>
               <th data-sort="basicRec" class="right" data-tip="Winsight Tiers Basic Rec (NIV %)">Basic Rec</th>
               <th data-sort="charterMin" class="right" data-tip="Winsight Tiers Charter Min (NIV %)">Charter Min</th>
@@ -1761,16 +1761,17 @@ function renderBuyerView() {
 
 function evalWinsightTier(f) {
   const pct = f.purchase > 0 ? (f.new0809Rev || 0) / f.purchase : 0;
+  const salesInvestPct = f.sales > 0 ? (f.new0809Rev || 0) / f.sales : 0;
   const bMin = f.basicMin || 0;
   const bRec = f.basicRec || 0;
   const cMin = f.charterMin || 0;
   const cRec = f.charterRec || 0;
-  if (bMin <= 0) return { evalPct: pct, tierLabel: '無標準', tierRank: -1 };
-  if (cRec > 0 && pct >= cRec) return { evalPct: pct, tierLabel: 'Charter Rec', tierRank: 4 };
-  if (cMin > 0 && pct >= cMin) return { evalPct: pct, tierLabel: 'Charter Min', tierRank: 3 };
-  if (bRec > 0 && pct >= bRec) return { evalPct: pct, tierLabel: 'Basic Rec', tierRank: 2 };
-  if (pct >= bMin) return { evalPct: pct, tierLabel: 'Basic Min', tierRank: 1 };
-  return { evalPct: pct, tierLabel: '未達標', tierRank: 0 };
+  if (bMin <= 0) return { evalPct: pct, salesInvestPct, tierLabel: '無標準', tierRank: -1 };
+  if (cRec > 0 && pct >= cRec) return { evalPct: pct, salesInvestPct, tierLabel: 'Charter Rec', tierRank: 4 };
+  if (cMin > 0 && pct >= cMin) return { evalPct: pct, salesInvestPct, tierLabel: 'Charter Min', tierRank: 3 };
+  if (bRec > 0 && pct >= bRec) return { evalPct: pct, salesInvestPct, tierLabel: 'Basic Rec', tierRank: 2 };
+  if (pct >= bMin) return { evalPct: pct, salesInvestPct, tierLabel: 'Basic Min', tierRank: 1 };
+  return { evalPct: pct, salesInvestPct, tierLabel: '未達標', tierRank: 0 };
 }
 
 function tierBadgeHTML(label) {
@@ -2001,7 +2002,7 @@ function renderNew0809View() {
           ${ttaCell('tta0824')}
           ${ttaCell('tta0838')}
           ${ttaCell('tta0809')}
-          <td class="right num" style="font-weight:700; color:var(--primary);">${fmtRatioPct(f.evalPct, 2)}</td>
+          <td class="right num" style="font-weight:700; color:var(--primary);">${fmtRatioPct(f.salesInvestPct, 2)}</td>
           <td class="right num ${hlS(f.basicMin)}">${fmtRatioPct(f.basicMin, 2)}</td>
           <td class="right num ${hlS(f.basicRec)}">${fmtRatioPct(f.basicRec, 2)}</td>
           <td class="right num ${hlS(f.charterMin)}">${fmtRatioPct(f.charterMin, 2)}</td>
@@ -2132,8 +2133,8 @@ document.getElementById('btnExport').onclick = () => {
     if (state.new0809Tier === 'QUALIFIED') dList = dList.filter(f => f.tierRank >= 1);
     else if (state.new0809Tier !== 'ALL') dList = dList.filter(f => f.tierLabel === state.new0809Tier);
     const dRows = sortArr(dList, state.sortND);
-    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','0809佔Purchase%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
-    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.evalPct*100).toFixed(2)+'%', (r.basicMin*100).toFixed(2)+'%', (r.basicRec*100).toFixed(2)+'%', (r.charterMin*100).toFixed(2)+'%', (r.charterRec*100).toFixed(2)+'%', r.tierLabel, r.new0809Rev, r.adjNote || '-', r.adjDelta]);
+    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','0809佔Sales%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
+    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.salesInvestPct*100).toFixed(2)+'%', (r.basicMin*100).toFixed(2)+'%', (r.basicRec*100).toFixed(2)+'%', (r.charterMin*100).toFixed(2)+'%', (r.charterRec*100).toFixed(2)+'%', r.tierLabel, r.new0809Rev, r.adjNote || '-', r.adjDelta]);
     filename = 'WinSight_2027新增0809_廠商明細.csv';
   } else {
     rows = getFilteredVendors().map(r => [r.win, r.name, r.purchase, r.sf0804, r.sf0824, r.sf0838, r.sf0809, r.basicMinCK, r.basicRecCK, r.charterMinCK, r.charterRecCK, r.basicMinCK1, r.basicRecCK1, r.charterMinCK1, r.charterRecCK1, r.basicMinK, r.basicRecK, r.charterMinK, r.charterRecK, r.basicMinPct, r.basicRecPct, r.charterMinPct, r.charterRecPct]);
