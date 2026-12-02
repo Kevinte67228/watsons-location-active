@@ -366,9 +366,9 @@
   </div>
 
   <div class="tabs">
-    <button class="tab active" data-tab="forecast">📋 1-12月 (預估) (1,161)</button>
+    <button class="tab active" data-tab="new0809" id="tabNew0809">✨ 2027 新增 0809 (75)</button>
     <button class="tab" data-tab="buyer">📊 Buyer Code 彙總 (12)</button>
-    <button class="tab" data-tab="new0809" id="tabNew0809">✨ 2027 新增 0809 (75)</button>
+    <button class="tab" data-tab="forecast">📋 1-12月 (預估) (1,161)</button>
     <button class="tab" data-tab="vendor">🏢 By 廠商 (797)</button>
   </div>
 
@@ -1071,7 +1071,7 @@ const buyers = [...new Set(forecasts.map(f => f.buyer).filter(Boolean))].sort();
 const buyerMsListEl = document.getElementById('buyerMsList');
 
 const state = {
-  tab: 'forecast',
+  tab: 'new0809',
   search: '',
   win: 'ALL',
   leadBuyer: 'ALL',
