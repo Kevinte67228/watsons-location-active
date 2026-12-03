@@ -2082,29 +2082,262 @@ function getNew0809VendorSummary(list) {
   });
 }
 
-function downloadStyledExcel(filename, groupHtml, colHeaders, bodyRowsHtml, footHtml) {
-  const escHtml = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const htmlDoc = `<!DOCTYPE html>
-<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-<head><meta charset="utf-8" />
-<style>
-  table { border-collapse: collapse; font-family: "Microsoft JhengHei", Arial, sans-serif; font-size: 11pt; }
-  th, td { border: 1px solid #cbd5e1; padding: 5px 8px; white-space: nowrap; }
-  .num { mso-number-format:"\#\,\#\#0"; text-align: right; }
-  .pct { mso-number-format:"0\.00%"; text-align: right; }
-</style>
-</head>
-<body>
-<table>
-  <thead>
-    <tr>${groupHtml}</tr>
-    <tr>${colHeaders.map(h => `<th style="background:#f1f5f9; color:#0f172a; font-weight:bold; text-align:center;">${escHtml(h)}</th>`).join('')}</tr>
-  </thead>
-  <tbody>${bodyRowsHtml}</tbody>
-  ${footHtml ? `<tfoot>${footHtml}</tfoot>` : ''}
-</table>
-</body></html>`;
-  const blob = new Blob(['\uFEFF' + htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+function xlsxColName(idx) {
+  let s = '';
+  let n = idx + 1;
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function buildZipStore(files) {
+  const enc = new TextEncoder();
+  const crcTable = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    crcTable[i] = c >>> 0;
+  }
+  const crc32 = (u8) => {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  };
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const data = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
+    const crc = crc32(data);
+    const lh = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0x5421, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+    localParts.push(lh, data);
+
+    const ch = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x5421, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+    centralParts.push(ch);
+    offset += lh.length + data.length;
+  }
+  const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+  return new Blob([...localParts, ...centralParts, eocd], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+}
+
+function downloadStyledXlsx(filename, groups, colHeaders, dataRows) {
+  const escXml = s => String(s ?? '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="2">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+    <numFmt numFmtId="165" formatCode="0.00%"/>
+  </numFmts>
+  <fonts count="14">
+    <font><sz val="10"/><name val="Calibri"/><color rgb="FF0F172A"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF0F172A"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF9D174D"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF92400E"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF1E40AF"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF5B21B6"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF15803D"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF166534"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FFDC2626"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF0E7490"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FFB91C1C"/></font>
+    <font><sz val="10"/><name val="Calibri"/><color rgb="FF64748B"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF1D4ED8"/></font>
+    <font><b/><sz val="10"/><name val="Calibri"/><color rgb="FF6D28D9"/></font>
+  </fonts>
+  <fills count="11">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFCE7F3"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDCFCE7"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFCFFAFE"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="24">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="5" fillId="6" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="7" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="6" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="12" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="8" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="7" fillId="8" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="12" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="13" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="13" fillId="6" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="12" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="9" fillId="9" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="6" fillId="8" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="10" fillId="10" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="11" fillId="7" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+  </cellXfs>
+</styleSheet>`;
+
+  const colCount = colHeaders.length;
+  const colWidths = colHeaders.map((h, i) => {
+    let maxLen = String(h).length + 4;
+    for (const r of dataRows) {
+      const val = r[i] ? String(r[i].v ?? '') : '';
+      let w = 0;
+      for (const ch of val) w += ch.charCodeAt(0) > 127 ? 2 : 1;
+      if (w + 3 > maxLen) maxLen = w + 3;
+    }
+    return Math.min(Math.max(maxLen, 10), 38);
+  });
+  const colsXml = `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`;
+
+  const merges = [];
+  const rowsXml = [];
+
+  let cIdx = 0;
+  let r1Cells = '';
+  for (const g of groups) {
+    if (g.span > 1) merges.push(`${xlsxColName(cIdx)}1:${xlsxColName(cIdx + g.span - 1)}1`);
+    for (let k = 0; k < g.span; k++) {
+      const ref = `${xlsxColName(cIdx + k)}1`;
+      r1Cells += k === 0
+        ? `<c r="${ref}" s="${g.style}" t="inlineStr"><is><t>${escXml(g.title)}</t></is></c>`
+        : `<c r="${ref}" s="${g.style}"/>`;
+    }
+    cIdx += g.span;
+  }
+  rowsXml.push(`<row r="1" ht="22" customHeight="1">${r1Cells}</row>`);
+
+  let r2Cells = '';
+  for (let i = 0; i < colCount; i++) {
+    r2Cells += `<c r="${xlsxColName(i)}2" s="6" t="inlineStr"><is><t>${escXml(colHeaders[i])}</t></is></c>`;
+  }
+  rowsXml.push(`<row r="2" ht="24" customHeight="1">${r2Cells}</row>`);
+
+  for (let rIdx = 0; rIdx < dataRows.length; rIdx++) {
+    const rowNum = rIdx + 3;
+    const row = dataRows[rIdx];
+    let cells = '';
+    for (let i = 0; i < colCount; i++) {
+      const cell = row[i] || { v: '', s: 7, t: 's' };
+      const ref = `${xlsxColName(i)}${rowNum}`;
+      if (cell.t === 'n' && typeof cell.v === 'number' && Number.isFinite(cell.v)) {
+        cells += `<c r="${ref}" s="${cell.s}"><v>${cell.v}</v></c>`;
+      } else {
+        cells += `<c r="${ref}" s="${cell.s}" t="inlineStr"><is><t>${escXml(cell.v)}</t></is></c>`;
+      }
+    }
+    rowsXml.push(`<row r="${rowNum}">${cells}</row>`);
+  }
+
+  const mergeXml = merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+  ${colsXml}
+  <sheetData>${rowsXml.join('')}</sheetData>
+  ${mergeXml}
+</worksheet>`;
+
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+  const wbXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Report" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`;
+  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const blob = buildZipStore([
+    { name: '[Content_Types].xml', content: contentTypes },
+    { name: '_rels/.rels', content: rootRels },
+    { name: 'xl/workbook.xml', content: wbXml },
+    { name: 'xl/_rels/workbook.xml.rels', content: wbRels },
+    { name: 'xl/styles.xml', content: stylesXml },
+    { name: 'xl/worksheets/sheet1.xml', content: sheetXml }
+  ]);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;
@@ -2117,50 +2350,50 @@ function excelTierLabel(label) {
   return label || '-';
 }
 
-function excelTierStyle(label) {
-  if (label === 'Charter Rec') return 'background:#ede9fe; color:#6d28d9; font-weight:bold; text-align:center;';
-  if (label === 'Charter Min') return 'background:#dbeafe; color:#1d4ed8; font-weight:bold; text-align:center;';
-  if (label === 'Basic Rec') return 'background:#cffafe; color:#0e7490; font-weight:bold; text-align:center;';
-  if (label === 'Basic Min') return 'background:#dcfce7; color:#15803d; font-weight:bold; text-align:center;';
-  if (label === '未達標') return 'background:#fee2e2; color:#b91c1c; font-weight:bold; text-align:center;';
-  return 'background:#f1f5f9; color:#64748b; text-align:center;';
+function excelTierStyleIdx(label) {
+  if (label === 'Charter Rec') return 18;
+  if (label === 'Charter Min') return 19;
+  if (label === 'Basic Rec') return 20;
+  if (label === 'Basic Min') return 21;
+  if (label === '未達標') return 22;
+  return 23;
 }
 
 window.exportNew0809VendorCSV = function() {
-  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const list = getFilteredNew0809();
   const vRows = sortArr(getNew0809VendorSummary(list), state.sortNV);
   const scopePrefix = state.new0809Scope === 'all' ? 'All_2027_0809' : 'New_2027_0809';
-  const groupHtml = `
-    <th colspan="5" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">Vendor Summary</th>
-    <th colspan="2" style="background:#fce7f3; color:#9d174d; font-weight:bold;">Purchase &amp; Sales (FY Est.)</th>
-    <th colspan="8" style="background:#fef3c7; color:#92400e; font-weight:bold;">Investment % &amp; Winsight Tiers (NIV Base)</th>
-    <th colspan="3" style="background:#dbeafe; color:#1e40af; font-weight:bold;">2027 Revenue &amp; Variance</th>`;
+  const groups = [
+    { title: 'Vendor Summary', span: 5, style: 1 },
+    { title: 'Purchase & Sales (FY Est.)', span: 2, style: 2 },
+    { title: 'Investment % & Winsight Tiers (NIV Base)', span: 8, style: 3 },
+    { title: '2027 Revenue & Variance', span: 3, style: 4 }
+  ];
   const headers = ['Supplier_Name','Supplier_Name(EN)','Win','Buyers','0809_Link_Count','Purchase_Total','Sales_FY_Est','Data_Fee_of_Sales_%','Data_Fee_of_NIV_%','0809_of_NIV_%','Basic_Min(NIV%)','Basic_Rec(NIV%)','Charter_Min(NIV%)','Charter_Rec(NIV%)','Tier_Status','2027_0809_Revenue','2027_Proj_Total_Revenue','Net_Incremental_Revenue'];
-  const bodyHtml = vRows.map(v => {
-    const hl = t => (t > 0 && v.evalPct >= t) ? 'background:#dcfce7; color:#166534; font-weight:bold;' : '';
-    return `<tr>
-      <td style="font-weight:bold;">${esc(v.name)}</td>
-      <td>${esc(v.nameEn || '')}</td>
-      <td style="text-align:center;">${esc(v.win)}</td>
-      <td style="text-align:center;">${esc(v.buyersStr)}</td>
-      <td class="num">${v.count}</td>
-      <td class="num">${Math.round(v.purchase)}</td>
-      <td class="num">${Math.round(v.sales)}</td>
-      <td class="pct" style="color:#1d4ed8; font-weight:bold;">${(v.salesInvestPct*100).toFixed(2)}%</td>
-      <td class="pct" style="color:#6d28d9; font-weight:bold;">${(v.nivInvestPct*100).toFixed(2)}%</td>
-      <td class="pct" style="font-weight:bold;">${(v.evalPct*100).toFixed(2)}%</td>
-      <td class="pct" style="${hl(v.basicMin)}">${(v.basicMin*100).toFixed(2)}%</td>
-      <td class="pct" style="${hl(v.basicRec)}">${(v.basicRec*100).toFixed(2)}%</td>
-      <td class="pct" style="${hl(v.charterMin)}">${(v.charterMin*100).toFixed(2)}%</td>
-      <td class="pct" style="${hl(v.charterRec)}">${(v.charterRec*100).toFixed(2)}%</td>
-      <td style="${excelTierStyle(v.tierLabel)}">${esc(excelTierLabel(v.tierLabel))}</td>
-      <td class="num" style="color:#15803d; font-weight:bold;">${v.new0809Rev}</td>
-      <td class="num" style="color:#1d4ed8; font-weight:bold;">${v.projTtaRev}</td>
-      <td class="num" style="font-weight:bold; color:${v.adjDelta>=0?'#15803d':'#dc2626'};">${v.adjDelta}</td>
-    </tr>`;
-  }).join('');
-  downloadStyledExcel(`WinSight_${scopePrefix}_Vendor_Summary.xls`, groupHtml, headers, bodyHtml, '');
+  const rows = vRows.map(v => {
+    const hl = t => (t > 0 && v.evalPct >= t) ? 15 : 14;
+    return [
+      { v: v.name, s: 8, t: 's' },
+      { v: v.nameEn || '', s: 7, t: 's' },
+      { v: v.win, s: 9, t: 's' },
+      { v: v.buyersStr, s: 9, t: 's' },
+      { v: v.count, s: 10, t: 'n' },
+      { v: Math.round(v.purchase), s: 10, t: 'n' },
+      { v: Math.round(v.sales), s: 10, t: 'n' },
+      { v: v.salesInvestPct, s: 16, t: 'n' },
+      { v: v.nivInvestPct, s: 17, t: 'n' },
+      { v: v.evalPct, s: 14, t: 'n' },
+      { v: v.basicMin, s: hl(v.basicMin), t: 'n' },
+      { v: v.basicRec, s: hl(v.basicRec), t: 'n' },
+      { v: v.charterMin, s: hl(v.charterMin), t: 'n' },
+      { v: v.charterRec, s: hl(v.charterRec), t: 'n' },
+      { v: excelTierLabel(v.tierLabel), s: excelTierStyleIdx(v.tierLabel), t: 's' },
+      { v: v.new0809Rev, s: 11, t: 'n' },
+      { v: v.projTtaRev, s: 12, t: 'n' },
+      { v: v.adjDelta, s: v.adjDelta >= 0 ? 11 : 13, t: 'n' }
+    ];
+  });
+  downloadStyledXlsx(`WinSight_${scopePrefix}_Vendor_Summary.xlsx`, groups, headers, rows);
 };
 
 window.exportNew0809BuyerCSV = function() {
@@ -2613,55 +2846,55 @@ document.getElementById('btnExport').onclick = () => {
     }
     filename = 'WinSight_Buyer_Summary_Filtered.csv';
   } else if (state.tab === 'new0809') {
-    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     let dList = getFilteredNew0809();
     if (state.new0809Win !== 'ALL') dList = dList.filter(f => (f.win === 'Y' ? 'Y' : 'N') === state.new0809Win);
     if (state.new0809Tier === 'QUALIFIED') dList = dList.filter(f => f.tierRank >= 1);
     else if (state.new0809Tier !== 'ALL') dList = dList.filter(f => f.tierLabel === state.new0809Tier);
     const dRows = sortArr(dList, state.sortND);
     const scopePrefix = state.new0809Scope === 'all' ? 'All_2027_0809' : 'New_2027_0809';
-    const groupHtml = `
-      <th colspan="5" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">Supplier Info</th>
-      <th colspan="4" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">Status &amp; NIV</th>
-      <th colspan="4" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">Current TTA</th>
-      <th colspan="4" style="background:#dbeafe; color:#1e40af; font-weight:bold;">2027 TTA Projection</th>
-      <th colspan="8" style="background:#fef3c7; color:#92400e; font-weight:bold;">Winsight Tiers Evaluation (Purchase % / NIV Base)</th>
-      <th colspan="3" style="background:#ede9fe; color:#5b21b6; font-weight:bold;">0809 Revenue &amp; Adjustment Detail</th>`;
+    const groups = [
+      { title: 'Supplier Info', span: 5, style: 1 },
+      { title: 'Status & NIV', span: 4, style: 1 },
+      { title: 'Current TTA', span: 4, style: 1 },
+      { title: '2027 TTA Projection', span: 4, style: 4 },
+      { title: 'Winsight Tiers Evaluation (Purchase % / NIV Base)', span: 8, style: 3 },
+      { title: '0809 Revenue & Adjustment Detail', span: 3, style: 5 }
+    ];
     const colHdrs = ['Lead_Buyer','Buyer','Supplier_link','Supplier_Name','Supplier_Name(EN)','Active','Consign','Win','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_0804','2027_0824','2027_0838','2027_0809','Data_Fee_of_Sales_%','Data_Fee_of_NIV_%','0809_of_NIV_%','Basic_Min(NIV%)','Basic_Rec(NIV%)','Charter_Min(NIV%)','Charter_Rec(NIV%)','Tier_Status','2027_0809_Est_Revenue','Adjustment_Note','Net_Incremental_Revenue'];
-    const bodyHtml = dRows.map(r => {
-      const hl = t => (t > 0 && r.evalPct >= t) ? 'background:#dcfce7; color:#166534; font-weight:bold;' : '';
-      return `<tr>
-        <td>${esc(r.leadBuyer)}</td>
-        <td style="text-align:center;">${esc(r.buyer)}</td>
-        <td>${esc(r.link)}</td>
-        <td style="font-weight:bold;">${esc(r.name)}</td>
-        <td>${esc(r.nameEn || '')}</td>
-        <td style="text-align:center;">${esc(r.active || 'NA')}</td>
-        <td style="text-align:center;">${esc(r.consign || 'NA')}</td>
-        <td style="text-align:center;">${esc(r.win || 'N')}</td>
-        <td class="num">${Math.round(r.purchase)}</td>
-        <td style="text-align:center;">${esc(r.orig0804)}</td>
-        <td style="text-align:center;">${esc(r.orig0824)}</td>
-        <td style="text-align:center;">${esc(r.orig0838)}</td>
-        <td style="text-align:center;">${esc(r.orig0809)}</td>
-        <td style="text-align:center;">${esc(r.tta0804)}</td>
-        <td style="text-align:center;">${esc(r.tta0824)}</td>
-        <td style="text-align:center;">${esc(r.tta0838)}</td>
-        <td style="text-align:center; font-weight:bold;">${esc(r.tta0809)}</td>
-        <td class="pct" style="color:#1d4ed8; font-weight:bold;">${(r.salesInvestPct*100).toFixed(2)}%</td>
-        <td class="pct" style="color:#6d28d9; font-weight:bold;">${(r.nivInvestPct*100).toFixed(2)}%</td>
-        <td class="pct" style="font-weight:bold;">${(r.evalPct*100).toFixed(2)}%</td>
-        <td class="pct" style="${hl(r.basicMin)}">${(r.basicMin*100).toFixed(2)}%</td>
-        <td class="pct" style="${hl(r.basicRec)}">${(r.basicRec*100).toFixed(2)}%</td>
-        <td class="pct" style="${hl(r.charterMin)}">${(r.charterMin*100).toFixed(2)}%</td>
-        <td class="pct" style="${hl(r.charterRec)}">${(r.charterRec*100).toFixed(2)}%</td>
-        <td style="${excelTierStyle(r.tierLabel)}">${esc(excelTierLabel(r.tierLabel))}</td>
-        <td class="num" style="color:#15803d; font-weight:bold;">${r.proj0809Rev}</td>
-        <td>${esc(r.adjNote || '-')}</td>
-        <td class="num" style="font-weight:bold; color:${r.adjDelta>=0?'#15803d':'#dc2626'};">${r.adjDelta}</td>
-      </tr>`;
-    }).join('');
-    downloadStyledExcel(`WinSight_${scopePrefix}_Link_Detail.xls`, groupHtml, colHdrs, bodyHtml, '');
+    const bodyRows = dRows.map(r => {
+      const hl = t => (t > 0 && r.evalPct >= t) ? 15 : 14;
+      return [
+        { v: r.leadBuyer, s: 7, t: 's' },
+        { v: r.buyer, s: 9, t: 's' },
+        { v: r.link, s: 7, t: 's' },
+        { v: r.name, s: 8, t: 's' },
+        { v: r.nameEn || '', s: 7, t: 's' },
+        { v: r.active || 'NA', s: 9, t: 's' },
+        { v: r.consign || 'NA', s: 9, t: 's' },
+        { v: r.win || 'N', s: 9, t: 's' },
+        { v: Math.round(r.purchase), s: 10, t: 'n' },
+        { v: r.orig0804, s: 9, t: 's' },
+        { v: r.orig0824, s: 9, t: 's' },
+        { v: r.orig0838, s: 9, t: 's' },
+        { v: r.orig0809, s: 9, t: 's' },
+        { v: r.tta0804, s: 9, t: 's' },
+        { v: r.tta0824, s: 9, t: 's' },
+        { v: r.tta0838, s: 9, t: 's' },
+        { v: r.tta0809, s: 8, t: 's' },
+        { v: r.salesInvestPct, s: 16, t: 'n' },
+        { v: r.nivInvestPct, s: 17, t: 'n' },
+        { v: r.evalPct, s: 14, t: 'n' },
+        { v: r.basicMin, s: hl(r.basicMin), t: 'n' },
+        { v: r.basicRec, s: hl(r.basicRec), t: 'n' },
+        { v: r.charterMin, s: hl(r.charterMin), t: 'n' },
+        { v: r.charterRec, s: hl(r.charterRec), t: 'n' },
+        { v: excelTierLabel(r.tierLabel), s: excelTierStyleIdx(r.tierLabel), t: 's' },
+        { v: r.proj0809Rev, s: 11, t: 'n' },
+        { v: r.adjNote || '-', s: 7, t: 's' },
+        { v: r.adjDelta, s: r.adjDelta >= 0 ? 11 : 13, t: 'n' }
+      ];
+    });
+    downloadStyledXlsx(`WinSight_${scopePrefix}_Link_Detail.xlsx`, groups, colHdrs, bodyRows);
     return;
   } else {
     rows = getFilteredVendors().map(r => [r.win, r.name, r.purchase, r.sf0804, r.sf0824, r.sf0838, r.sf0809, r.basicMinCK, r.basicRecCK, r.charterMinCK, r.charterRecCK, r.basicMinCK1, r.basicRecCK1, r.charterMinCK1, r.charterRecCK1, r.basicMinK, r.basicRecK, r.charterMinK, r.charterRecK, r.basicMinPct, r.basicRecPct, r.charterMinPct, r.charterRecPct]);
