@@ -826,7 +826,7 @@
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <div id="new0809VendorBanner" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
-          <button class="btn" style="padding:4px 10px; font-size:12px;" onclick="exportNew0809VendorCSV()">⬇ 匯出廠商彙總 CSV</button>
+          <button class="btn" style="padding:4px 10px; font-size:12px;" onclick="exportNew0809VendorCSV()">⬇ 匯出廠商彙總 Excel</button>
         </div>
       </div>
       <div class="table-wrap" style="max-height: 520px;">
@@ -835,7 +835,7 @@
             <tr class="grp-row">
               <th colspan="4" class="grp-basic nv-g1">廠商彙總</th>
               <th colspan="2" class="grp-sales">採購與銷售 (FY預估)</th>
-              <th colspan="6" class="grp-tier">投資比例 &amp; Winsight Tiers (NIV 基準)</th>
+              <th colspan="8" class="grp-tier">投資比例 &amp; Winsight Tiers (NIV 基準)</th>
               <th colspan="3" class="grp-tta">2027 收入與增減 (即時試算)</th>
             </tr>
             <tr class="col-row">
@@ -849,6 +849,8 @@
               <th data-sort="nivInvestPct" class="right">Data Fee of NIV %</th>
               <th data-sort="evalPct" class="right">0809 佔 NIV %</th>
               <th data-sort="basicMin" class="right">Basic Min (NIV%)</th>
+              <th data-sort="basicRec" class="right">Basic Rec (NIV%)</th>
+              <th data-sort="charterMin" class="right">Charter Min (NIV%)</th>
               <th data-sort="charterRec" class="right">Charter Rec (NIV%)</th>
               <th data-sort="tierRank">達標等級</th>
               <th data-sort="new0809Rev" class="right" id="thNew0809VendorRev">2027 新增 0809 收入</th>
@@ -2069,22 +2071,78 @@ function getNew0809VendorSummary(list) {
   });
 }
 
+function downloadStyledExcel(filename, groupHtml, colHeaders, bodyRowsHtml, footHtml) {
+  const escHtml = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const htmlDoc = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8" />
+<style>
+  table { border-collapse: collapse; font-family: "Microsoft JhengHei", Arial, sans-serif; font-size: 11pt; }
+  th, td { border: 1px solid #cbd5e1; padding: 5px 8px; white-space: nowrap; }
+  .num { mso-number-format:"\#\,\#\#0"; text-align: right; }
+  .pct { mso-number-format:"0\.00%"; text-align: right; }
+</style>
+</head>
+<body>
+<table>
+  <thead>
+    <tr>${groupHtml}</tr>
+    <tr>${colHeaders.map(h => `<th style="background:#f1f5f9; color:#0f172a; font-weight:bold; text-align:center;">${escHtml(h)}</th>`).join('')}</tr>
+  </thead>
+  <tbody>${bodyRowsHtml}</tbody>
+  ${footHtml ? `<tfoot>${footHtml}</tfoot>` : ''}
+</table>
+</body></html>`;
+  const blob = new Blob(['\uFEFF' + htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+function excelTierStyle(label) {
+  if (label === 'Charter Rec') return 'background:#ede9fe; color:#6d28d9; font-weight:bold; text-align:center;';
+  if (label === 'Charter Min') return 'background:#dbeafe; color:#1d4ed8; font-weight:bold; text-align:center;';
+  if (label === 'Basic Rec') return 'background:#cffafe; color:#0e7490; font-weight:bold; text-align:center;';
+  if (label === 'Basic Min') return 'background:#dcfce7; color:#15803d; font-weight:bold; text-align:center;';
+  if (label === '未達標') return 'background:#fee2e2; color:#b91c1c; font-weight:bold; text-align:center;';
+  return 'background:#f1f5f9; color:#64748b; text-align:center;';
+}
+
 window.exportNew0809VendorCSV = function() {
-  const csvCell = v => {
-    const s = String(v ?? '');
-    return (s.includes(',') || s.includes('"') || s.includes('\n')) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  };
+  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const list = getFilteredNew0809();
   const vRows = sortArr(getNew0809VendorSummary(list), state.sortNV);
   const scopePrefix = state.new0809Scope === 'all' ? '全部2027_0809' : '2027新增0809';
-  const headers = ['廠商名稱','Win','涵蓋Buyer','0809廠編數','Purchase進貨總額','Sales(FY預估)','Data Fee of Sales%','Data Fee of NIV%','0809佔NIV%','Basic Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809收入','2027 Proj.總收入','淨增加收入'];
-  const rows = vRows.map(v => [v.name, v.win, v.buyersStr, v.count, Math.round(v.purchase), Math.round(v.sales), (v.salesInvestPct*100).toFixed(2)+'%', (v.nivInvestPct*100).toFixed(2)+'%', (v.evalPct*100).toFixed(2)+'%', (v.basicMin*100).toFixed(2)+'%', (v.charterRec*100).toFixed(2)+'%', v.tierLabel, v.new0809Rev, v.projTtaRev, v.adjDelta]);
-  const csvRows = [headers.map(csvCell).join(','), ...rows.map(r => r.map(csvCell).join(','))];
-  const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `WinSight_${scopePrefix}_廠商名稱彙總.csv`;
-  a.click();
+  const groupHtml = `
+    <th colspan="4" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">廠商彙總</th>
+    <th colspan="2" style="background:#fce7f3; color:#9d174d; font-weight:bold;">採購與銷售 (FY預估)</th>
+    <th colspan="8" style="background:#fef3c7; color:#92400e; font-weight:bold;">投資比例 &amp; Winsight Tiers (NIV 基準)</th>
+    <th colspan="3" style="background:#dbeafe; color:#1e40af; font-weight:bold;">2027 收入與增減</th>`;
+  const headers = ['廠商名稱','Win','涵蓋Buyer','0809廠編數','Purchase進貨總額','Sales(FY預估)','Data Fee of Sales%','Data Fee of NIV%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809收入','2027 Proj.總收入','淨增加收入'];
+  const bodyHtml = vRows.map(v => {
+    const hl = t => (t > 0 && v.evalPct >= t) ? 'background:#dcfce7; color:#166534; font-weight:bold;' : '';
+    return `<tr>
+      <td style="font-weight:bold;">${esc(v.name)}</td>
+      <td style="text-align:center;">${esc(v.win)}</td>
+      <td style="text-align:center;">${esc(v.buyersStr)}</td>
+      <td class="num">${v.count}</td>
+      <td class="num">${Math.round(v.purchase)}</td>
+      <td class="num">${Math.round(v.sales)}</td>
+      <td class="pct" style="color:#1d4ed8; font-weight:bold;">${(v.salesInvestPct*100).toFixed(2)}%</td>
+      <td class="pct" style="color:#6d28d9; font-weight:bold;">${(v.nivInvestPct*100).toFixed(2)}%</td>
+      <td class="pct" style="font-weight:bold;">${(v.evalPct*100).toFixed(2)}%</td>
+      <td class="pct" style="${hl(v.basicMin)}">${(v.basicMin*100).toFixed(2)}%</td>
+      <td class="pct" style="${hl(v.basicRec)}">${(v.basicRec*100).toFixed(2)}%</td>
+      <td class="pct" style="${hl(v.charterMin)}">${(v.charterMin*100).toFixed(2)}%</td>
+      <td class="pct" style="${hl(v.charterRec)}">${(v.charterRec*100).toFixed(2)}%</td>
+      <td style="${excelTierStyle(v.tierLabel)}">${esc(v.tierLabel)}</td>
+      <td class="num" style="color:#15803d; font-weight:bold;">${v.new0809Rev}</td>
+      <td class="num" style="color:#1d4ed8; font-weight:bold;">${v.projTtaRev}</td>
+      <td class="num" style="font-weight:bold; color:${v.adjDelta>=0?'#15803d':'#dc2626'};">${v.adjDelta}</td>
+    </tr>`;
+  }).join('');
+  downloadStyledExcel(`WinSight_${scopePrefix}_廠商名稱彙總.xls`, groupHtml, headers, bodyHtml, '');
 };
 
 window.exportNew0809BuyerCSV = function() {
@@ -2296,7 +2354,7 @@ function renderNew0809View() {
   const vTot0809Pct = vTot.purchase > 0 ? vTot.new0809Rev / vTot.purchase : 0;
 
   document.querySelector('#tblNew0809Vendor tbody').innerHTML = sortedV.length === 0
-    ? '<tr><td colspan="15" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的廠商資料</td></tr>'
+    ? '<tr><td colspan="17" style="text-align:center; color:var(--text-muted); padding:20px;">無符合條件的廠商資料</td></tr>'
     : sortedV.map(v => {
         const hlV = (t) => (t > 0 && v.evalPct >= t) ? 'hl-green' : '';
         return `
@@ -2311,6 +2369,8 @@ function renderNew0809View() {
           <td class="right num" style="font-weight:700; color:var(--purple);">${fmtRatioPct(v.nivInvestPct, 2)}</td>
           <td class="right num" style="font-weight:700;">${fmtRatioPct(v.evalPct, 2)}</td>
           <td class="right num ${hlV(v.basicMin)}">${fmtRatioPct(v.basicMin, 2)}</td>
+          <td class="right num ${hlV(v.basicRec)}">${fmtRatioPct(v.basicRec, 2)}</td>
+          <td class="right num ${hlV(v.charterMin)}">${fmtRatioPct(v.charterMin, 2)}</td>
           <td class="right num ${hlV(v.charterRec)}">${fmtRatioPct(v.charterRec, 2)}</td>
           <td style="text-align:center;">${tierBadgeHTML(v.tierLabel)}</td>
           <td class="right num" style="color:var(--success); font-weight:700;">${fmtExact(v.new0809Rev)}</td>
@@ -2330,6 +2390,8 @@ function renderNew0809View() {
       <td class="right num" style="color:var(--primary);">${fmtRatioPct(vTotSalesPct, 2)}</td>
       <td class="right num" style="color:var(--purple);">${fmtRatioPct(vTotNivPct, 2)}</td>
       <td class="right num">${fmtRatioPct(vTot0809Pct, 2)}</td>
+      <td></td>
+      <td></td>
       <td></td>
       <td></td>
       <td></td>
@@ -2529,14 +2591,55 @@ document.getElementById('btnExport').onclick = () => {
     }
     filename = 'WinSight_BuyerCode彙總_篩選.csv';
   } else if (state.tab === 'new0809') {
+    const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     let dList = getFilteredNew0809();
     if (state.new0809Win !== 'ALL') dList = dList.filter(f => (f.win === 'Y' ? 'Y' : 'N') === state.new0809Win);
     if (state.new0809Tier === 'QUALIFIED') dList = dList.filter(f => f.tierRank >= 1);
     else if (state.new0809Tier !== 'ALL') dList = dList.filter(f => f.tierLabel === state.new0809Tier);
     const dRows = sortArr(dList, state.sortND);
-    headers = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Win','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_TTA_0804','2027_TTA_0824','2027_TTA_0838','2027_TTA_0809','Data Fee of Sales%','Data Fee of NIV%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
-    rows = dRows.map(r => [r.leadBuyer, r.buyer, r.link, r.name, r.active, r.consign, r.win || 'N', Math.round(r.purchase), r.orig0804, r.orig0824, r.orig0838, r.orig0809, r.tta0804, r.tta0824, r.tta0838, r.tta0809, (r.salesInvestPct*100).toFixed(2)+'%', (r.nivInvestPct*100).toFixed(2)+'%', (r.evalPct*100).toFixed(2)+'%', (r.basicMin*100).toFixed(2)+'%', (r.basicRec*100).toFixed(2)+'%', (r.charterMin*100).toFixed(2)+'%', (r.charterRec*100).toFixed(2)+'%', r.tierLabel, r.proj0809Rev, r.adjNote || '-', r.adjDelta]);
-    filename = 'WinSight_2027新增0809_廠商明細.csv';
+    const scopePrefix = state.new0809Scope === 'all' ? '全部2027_0809' : '2027新增0809';
+    const groupHtml = `
+      <th colspan="4" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">基本資訊 (Supplier)</th>
+      <th colspan="4" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">狀態 &amp; NIV</th>
+      <th colspan="4" style="background:#e2e8f0; color:#0f172a; font-weight:bold;">Current TTA</th>
+      <th colspan="4" style="background:#dbeafe; color:#1e40af; font-weight:bold;">2027 TTA Projection</th>
+      <th colspan="8" style="background:#fef3c7; color:#92400e; font-weight:bold;">Winsight Tiers 達標判定 (Purchase % / NIV 基準)</th>
+      <th colspan="3" style="background:#ede9fe; color:#5b21b6; font-weight:bold;">0809 收入與調整明細</th>`;
+    const colHdrs = ['Lead Buyer','Buyer','Supplier_link','Supplier_Name','Active','Consign','Win','Purchase','Current_0804','Current_0824','Current_0838','Current_0809','2027_0804','2027_0824','2027_0838','2027_0809','Data Fee of Sales%','Data Fee of NIV%','0809佔NIV%','Basic Min(NIV%)','Basic Rec(NIV%)','Charter Min(NIV%)','Charter Rec(NIV%)','達標等級','2027_0809預估收入','調整內容備註','淨增加收入金額'];
+    const bodyHtml = dRows.map(r => {
+      const hl = t => (t > 0 && r.evalPct >= t) ? 'background:#dcfce7; color:#166534; font-weight:bold;' : '';
+      return `<tr>
+        <td>${esc(r.leadBuyer)}</td>
+        <td style="text-align:center;">${esc(r.buyer)}</td>
+        <td>${esc(r.link)}</td>
+        <td style="font-weight:bold;">${esc(r.name)}</td>
+        <td style="text-align:center;">${esc(r.active || 'NA')}</td>
+        <td style="text-align:center;">${esc(r.consign || 'NA')}</td>
+        <td style="text-align:center;">${esc(r.win || 'N')}</td>
+        <td class="num">${Math.round(r.purchase)}</td>
+        <td style="text-align:center;">${esc(r.orig0804)}</td>
+        <td style="text-align:center;">${esc(r.orig0824)}</td>
+        <td style="text-align:center;">${esc(r.orig0838)}</td>
+        <td style="text-align:center;">${esc(r.orig0809)}</td>
+        <td style="text-align:center;">${esc(r.tta0804)}</td>
+        <td style="text-align:center;">${esc(r.tta0824)}</td>
+        <td style="text-align:center;">${esc(r.tta0838)}</td>
+        <td style="text-align:center; font-weight:bold;">${esc(r.tta0809)}</td>
+        <td class="pct" style="color:#1d4ed8; font-weight:bold;">${(r.salesInvestPct*100).toFixed(2)}%</td>
+        <td class="pct" style="color:#6d28d9; font-weight:bold;">${(r.nivInvestPct*100).toFixed(2)}%</td>
+        <td class="pct" style="font-weight:bold;">${(r.evalPct*100).toFixed(2)}%</td>
+        <td class="pct" style="${hl(r.basicMin)}">${(r.basicMin*100).toFixed(2)}%</td>
+        <td class="pct" style="${hl(r.basicRec)}">${(r.basicRec*100).toFixed(2)}%</td>
+        <td class="pct" style="${hl(r.charterMin)}">${(r.charterMin*100).toFixed(2)}%</td>
+        <td class="pct" style="${hl(r.charterRec)}">${(r.charterRec*100).toFixed(2)}%</td>
+        <td style="${excelTierStyle(r.tierLabel)}">${esc(r.tierLabel)}</td>
+        <td class="num" style="color:#15803d; font-weight:bold;">${r.proj0809Rev}</td>
+        <td>${esc(r.adjNote || '-')}</td>
+        <td class="num" style="font-weight:bold; color:${r.adjDelta>=0?'#15803d':'#dc2626'};">${r.adjDelta}</td>
+      </tr>`;
+    }).join('');
+    downloadStyledExcel(`WinSight_${scopePrefix}_廠編明細.xls`, groupHtml, colHdrs, bodyHtml, '');
+    return;
   } else {
     rows = getFilteredVendors().map(r => [r.win, r.name, r.purchase, r.sf0804, r.sf0824, r.sf0838, r.sf0809, r.basicMinCK, r.basicRecCK, r.charterMinCK, r.charterRecCK, r.basicMinCK1, r.basicRecCK1, r.charterMinCK1, r.charterRecCK1, r.basicMinK, r.basicRecK, r.charterMinK, r.charterRecK, r.basicMinPct, r.basicRecPct, r.charterMinPct, r.charterRecPct]);
     headers = ['WIN','列標籤','加總 - Purchase','加總 - 0804','加總 - 0824','加總 - 0838','加總 - 0809','Basic Min (CK)','Basic Rec (CK)','Charter Min (CK)','Charter Rec (CK)','Basic Min (CK-1)','Basic Rec (CK-1)','Charter Min (CK-1)','Charter Rec (CK-1)','Basic Min ($K)','Basic Rec ($K)','Charter Min ($K)','Charter Rec ($K)','Basic Min','Basic Rec','Charter Min','Charter Rec'];
